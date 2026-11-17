@@ -16,6 +16,7 @@ import {
   Shield,
   Puzzle,
   BookOpen,
+  NotebookPen,
 } from "lucide-react";
 import { ExportImport } from "@/components/life/ExportImport";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,8 @@ export type TabId =
   | "settings"
   | "marketplace"
   | "plugins"
-  | "books";
+  | "books"
+  | "journal";
 
 const NAV: { id: TabId; label: string; icon: typeof LayoutDashboard; hint: string }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, hint: "Overview & progress" },
@@ -60,6 +62,7 @@ const NAV: { id: TabId; label: string; icon: typeof LayoutDashboard; hint: strin
   { id: "bucket", label: "Someday", icon: Sparkles, hint: "No-date ideas for one day" },
   { id: "skills", label: "Skills", icon: Palette, hint: "Customize skill areas & colors" },
   { id: "books", label: "Books", icon: BookOpen, hint: "Your library & reading time" },
+  { id: "journal", label: "Journal", icon: NotebookPen, hint: "A daily written record" },
   { id: "plugins", label: "Plugins", icon: Puzzle, hint: "Add life activities to track" },
   { id: "settings", label: "Settings", icon: SettingsIcon, hint: "Profile, appearance & reminders" },
   { id: "marketplace", label: "Marketplace", icon: Store, hint: "Community goals" },
@@ -98,7 +101,7 @@ export function AppShell({ tab, onTab, children, stats, onHome, onSurvival }: Pr
   const [mobileOpen, setMobileOpen] = useState(false);
   useRankUp();
   const { isPluginEnabled } = useAppData();
-  const nav = NAV.filter((n) => n.id !== "books" || isPluginEnabled("books"));
+  const nav = NAV.filter((n) => (n.id !== "books" || isPluginEnabled("books")) && (n.id !== "journal" || isPluginEnabled("journal")));
   const active = NAV.find((n) => n.id === tab)!;
 
   return (

@@ -1,6 +1,6 @@
 export const PLUGINS_DATA_VERSION = 1;
 
-export type PluginId = "books";
+export type PluginId = "books" | "journal";
 
 export interface PluginMeta {
   id: PluginId | string;
@@ -39,8 +39,8 @@ export const PLUGIN_CATALOG: PluginMeta[] = [
     id: "journal",
     name: "Journal",
     tagline: "A daily written record",
-    description: "Longer-form notes, separate from tasks and goals.",
-    available: false,
+    description: "Write one page a day, note your mood and tags, use gentle prompts and link reflections to a goal or skill.",
+    available: true,
   },
 ];
 

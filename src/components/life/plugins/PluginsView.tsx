@@ -12,7 +12,7 @@ const ICONS: Record<string, typeof Puzzle> = {
   journal: NotebookPen,
 };
 
-export function PluginsView({ onOpenBooks }: { onOpenBooks?: () => void }) {
+export function PluginsView({ onOpenBooks, onOpenJournal }: { onOpenBooks?: () => void; onOpenJournal?: () => void }) {
   const { plugins, setPluginEnabled } = useAppData();
 
   return (
@@ -60,6 +60,11 @@ export function PluginsView({ onOpenBooks }: { onOpenBooks?: () => void }) {
               {p.id === "books" && enabled && onOpenBooks && (
                 <Button variant="outline" size="sm" className="self-start" onClick={onOpenBooks}>
                   Open my library
+                </Button>
+              )}
+              {p.id === "journal" && enabled && onOpenJournal && (
+                <Button variant="outline" size="sm" className="self-start" onClick={onOpenJournal}>
+                  Open my journal
                 </Button>
               )}
             </div>

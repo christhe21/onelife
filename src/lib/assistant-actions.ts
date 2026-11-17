@@ -1,3 +1,4 @@
+import type { JournalEntry, JournalState } from "./journal-data";
 import { z } from "zod";
 import type { BucketItem, Goal, SubGoal, SubTask, Skill, Task } from "./app-data";
 import type { Book, BooksState, ReadingSession } from "./plugins-data";
@@ -10,6 +11,9 @@ export interface AssistantApi {
   goals: Goal[];
   tasks: Task[];
   books: BooksState;
+  journal?: JournalState;
+  upsertJournalEntry?: (date: string, patch: Partial<Omit<JournalEntry, "id" | "date" | "createdAt" | "updatedAt">>, append?: string) => void;
+  deleteJournalEntry?: (id: string) => void;
   bucketList?: BucketItem[];
   focus?: FocusState;
   survival?: SurvivalState;
@@ -98,6 +102,8 @@ export const ASSISTANT_TOOLS = {
   set_bookmark: { description: "Save the page reached in a book.", input: z.object({ book_id: z.string(), page: z.number() }) },
   log_reading: { description: "Plan or record a reading session (date, optional HH:MM start, minutes); optionally update bookmark.", input: z.object({ book_id: z.string(), minutes: z.number(), date: ns, start_time: ns, current_page: nn }) },
   delete_reading: { description: "Remove a reading session.", input: z.object({ book_id: z.string(), session_id: z.string() }) },
+  write_journal_entry: { description: "Add text to a journal entry (appends to that day). date YYYY-MM-DD, defaults to today. mood 1-5 optional, tags optional.", input: z.object({ text: z.string(), date: ns, mood: nn, tags: z.array(z.string()).nullable() }) },
+  delete_journal_entry: { description: "Delete the journal entry for a date (YYYY-MM-DD).", input: z.object({ date: z.string() }) },
   enable_plugin: { description: "Turn a plugin (e.g. books) on or off.", input: z.object({ plugin_id: z.string(), enabled: z.boolean() }) },
   add_survival_rule: { description: "Add a Survival Mode protocol item. area: mind, body, work, preparedness.", input: z.object({ title: z.string(), area: ns, guidance: ns }) },
   update_survival_rule: { description: "Edit or enable/disable a Survival Mode protocol item.", input: z.object({ rule_id: z.string(), title: ns, guidance: ns, enabled: nb }) },
@@ -396,6 +402,24 @@ export function applyAssistantAction(api: AssistantApi, action: string, args: Re
       need(api.deleteBucket)(b.id);
       return `Deleted “${b.title}”`;
     }
+    case "write_journal_entry": {
+      const text = str(args.text);
+      if (!text) throw new Error("Journal entry needs some text");
+      const d = new Date();
+      const date = typeof args.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.date) ? args.date : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const patch: Record<string, unknown> = {};
+      if (typeof args.mood === "number" && args.mood >= 1 && args.mood <= 5) patch.mood = Math.round(args.mood);
+      const existing = api.journal?.entries.find((e) => e.date === date);
+      if (Array.isArray(args.tags)) patch.tags = Array.from(new Set([...(existing?.tags ?? []), ...args.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean)]));
+      need(api.upsertJournalEntry)(date, patch, text);
+      return `Added to your journal for ${date}`;
+    }
+    case "delete_journal_entry": {
+      const e = api.journal?.entries.find((x) => x.date === args.date);
+      if (!e) throw new Error("No journal entry on that date");
+      need(api.deleteJournalEntry)(e.id);
+      return `Deleted journal entry for ${e.date}`;
+    }
     case "add_book": {
       const title = str(args.title);
       if (!title) throw new Error("Book needs a title");
@@ -494,7 +518,7 @@ export function applyAssistantAction(api: AssistantApi, action: string, args: Re
 }
 
 /** Compact, id-bearing summary of the plan the assistant reads. */
-export function buildAssistantContext(api: Pick<AssistantApi, "skills" | "goals" | "tasks" | "books" | "bucketList" | "focus" | "survival" | "plugins">): string {
+export function buildAssistantContext(api: Pick<AssistantApi, "skills" | "goals" | "tasks" | "books" | "bucketList" | "focus" | "survival" | "plugins" | "journal">): string {
   const lines: string[] = [];
   lines.push("Skills: " + api.skills.map((s) => `${s.label} [${s.id}]`).join(", "));
   if (api.focus) {
@@ -512,6 +536,7 @@ export function buildAssistantContext(api: Pick<AssistantApi, "skills" | "goals"
   }
   for (const b of (api.bucketList ?? []).slice(0, 40)) lines.push(`Someday "${b.title}" [${b.id}]${b.achieved ? " achieved" : ""}`);
   for (const b of api.books.books.slice(0, 60)) lines.push(`Book "${b.title}" [${b.id}] shelf=${b.shelf} page=${b.currentPage}`);
+  if (api.journal?.entries.length) lines.push("Journal entries on: " + api.journal.entries.slice(0, 30).map((e) => e.date).join(", "));
   if (api.plugins) lines.push("Plugins on: " + (api.plugins.enabled.join(", ") || "none"));
   for (const r of (api.survival?.rules ?? []).slice(0, 30)) lines.push(`Survival rule "${r.title}" [${r.id}] area=${r.area}${r.enabled ? "" : " off"}`);
   return lines.join("\n").slice(0, 40_000);

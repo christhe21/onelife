@@ -10,6 +10,7 @@ export function exportSpreadsheet(opts: {
   tasks: Task[];
   bucketList: BucketItem[];
   skills: Skill[];
+  journal?: { date: string; text: string; mood?: number; tags: string[] }[];
   fileName?: string;
 }) {
   const { goals, tasks, bucketList, skills } = opts;
@@ -116,6 +117,8 @@ export function exportSpreadsheet(opts: {
   add("Tasks", taskRows, "No tasks yet");
   add("Schedule", scheduleRows, "Nothing scheduled yet");
   add("Someday", somedayRows, "No ideas yet");
+  if (opts.journal?.length)
+    add("Journal", opts.journal.map((e) => ({ Date: e.date, Mood: e.mood ?? "", Tags: e.tags.join(", "), Entry: e.text })), "No entries");
 
   const name = opts.fileName ?? `onelife-${new Date().toISOString().slice(0, 10)}.xlsx`;
   XLSX.writeFile(wb, name);

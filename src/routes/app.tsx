@@ -19,6 +19,7 @@ import { CalendarView } from "@/components/life/CalendarView";
 import { SettingsView } from "@/components/life/Settings";
 import { GoalMarketplace } from "@/components/life/GoalMarketplace";
 import { PluginsView } from "@/components/life/plugins/PluginsView";
+import { JournalView } from "@/components/life/plugins/JournalView";
 import { BooksView } from "@/components/life/plugins/BooksView";
 import { useAppSettingsEffects } from "@/hooks/use-app-settings";
 import { APP_NAME } from "@/lib/site";
@@ -94,8 +95,9 @@ function Shell() {
       {tab === "tasks" && <Tasks />}
       {tab === "bucket" && <BucketList />}
       {tab === "skills" && <Skills />}
-      {tab === "plugins" && <PluginsView onOpenBooks={() => setTab("books")} />}
+      {tab === "plugins" && <PluginsView onOpenBooks={() => setTab("books")} onOpenJournal={() => setTab("journal")} />}
       {tab === "books" && <BooksView />}
+      {tab === "journal" && <JournalView />}
       {tab === "settings" && (
         <>
           <TourReplayCard />

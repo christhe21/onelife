@@ -26,6 +26,7 @@ import {
   type PluginsState,
   type ReadingSession,
 } from "./plugins-data";
+import { createDefaultJournalState, normalizeJournalState, upsertEntry, type JournalEntry, type JournalState } from "./journal-data";
 import {
   normalizeRule,
   nextOccurrence,
@@ -195,6 +196,8 @@ export interface AppData {
   plugins?: PluginsState;
   /** Books plugin library. */
   books?: BooksState;
+  /** Journal plugin entries. */
+  journal?: JournalState;
   /** Three growth priorities for the current calendar month. Health is always active. */
   focus?: FocusState;
   /** Life Editor board layout and free drawings. */
@@ -626,6 +629,7 @@ function normalizeAppData(raw: any): AppData {
     survival: normalizeSurvivalState(raw.survival),
     plugins: normalizePluginsState(raw.plugins),
     books: normalizeBooksState(raw.books),
+    journal: normalizeJournalState(raw.journal),
     focus: normalizeFocusState(raw.focus),
     editor: normalizeEditorState(raw.editor),
   };
@@ -1035,6 +1039,9 @@ interface Ctx extends AppData {
   setPluginEnabled: (id: string, enabled: boolean) => void;
 
   books: BooksState;
+  journal: JournalState;
+  upsertJournalEntry: (date: string, patch: Partial<Omit<JournalEntry, "id" | "date" | "createdAt" | "updatedAt">>, append?: string) => void;
+  deleteJournalEntry: (id: string) => void;
   addBook: (b: Partial<Book> & { title: string }) => string;
   updateBook: (id: string, patch: Partial<Book>) => void;
   deleteBook: (id: string) => void;
@@ -1117,6 +1124,7 @@ function loadInitial(): Stored {
     survival: createDefaultSurvivalState(),
     plugins: createDefaultPluginsState(),
     books: createDefaultBooksState(),
+    journal: createDefaultJournalState(),
     focus: createDefaultFocusState(),
     editor: createDefaultEditorState(),
   };
@@ -1217,6 +1225,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [books, setBooks] = useState<BooksState>(
     initial.current.books ?? createDefaultBooksState(),
   );
+  const [journal, setJournal] = useState<JournalState>(
+    normalizeJournalState(initial.current.journal),
+  );
   const [focus, setFocus] = useState<FocusState>(
     normalizeFocusState(initial.current.focus),
   );
@@ -1278,6 +1289,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         setSurvival(norm.survival ?? createDefaultSurvivalState());
         setPlugins(norm.plugins ?? createDefaultPluginsState());
         setBooks(norm.books ?? createDefaultBooksState());
+        setJournal(normalizeJournalState(norm.journal));
         setFocus(normalizeFocusState(norm.focus));
         setEditorState(normalizeEditorState(norm.editor));
         setPoints({
@@ -1301,6 +1313,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
               survival,
               plugins,
               books,
+              journal,
               focus,
               editor,
             } as unknown as never,
@@ -1341,6 +1354,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       survival,
       plugins,
       books,
+      journal,
       focus,
       editor,
     };
@@ -1362,7 +1376,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       }
     }, 400);
     return () => clearTimeout(t);
-  }, [goals, tasks, bucketList, skills, settings, points, survival, plugins, books, focus, editor, userId, cloudReady]);
+  }, [goals, tasks, bucketList, skills, settings, points, survival, plugins, books, journal, focus, editor, userId, cloudReady]);
 
 
   useEffect(() => {
@@ -1638,6 +1652,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     survival,
     plugins,
     books,
+    journal,
+    upsertJournalEntry: (date, patch, append) => setJournal((cur) => upsertEntry(cur, date, patch, append)),
+    deleteJournalEntry: (id) => setJournal((cur) => ({ ...cur, entries: cur.entries.filter((e) => e.id !== id) })),
     focus,
     editor,
     setEditor: (updater) => setEditorState((cur) => updater(cur)),
@@ -2180,6 +2197,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         survival,
         plugins,
         books,
+        journal,
         focus,
       };
 
@@ -2218,6 +2236,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setSurvival(data.survival ?? createDefaultSurvivalState());
       setPlugins(data.plugins ?? createDefaultPluginsState());
       setBooks(data.books ?? createDefaultBooksState());
+      setJournal(normalizeJournalState(data.journal));
       setFocus(normalizeFocusState(data.focus));
 
     },
@@ -2292,6 +2311,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setSurvival(norm.survival ?? createDefaultSurvivalState());
       setPlugins(norm.plugins ?? createDefaultPluginsState());
       setBooks(norm.books ?? createDefaultBooksState());
+      setJournal(normalizeJournalState(norm.journal));
       setFocus(normalizeFocusState(norm.focus));
       setPoints({
         totalPoints: norm.totalPoints ?? 0,
@@ -2307,6 +2327,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setSurvival(createDefaultSurvivalState());
       setPlugins(createDefaultPluginsState());
       setBooks(createDefaultBooksState());
+      setJournal(createDefaultJournalState());
       setFocus(createDefaultFocusState());
       setPoints({ totalPoints: 0, awardedPoints: {} });
       try {

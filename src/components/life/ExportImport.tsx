@@ -24,7 +24,7 @@ import { exportSpreadsheet } from "@/lib/spreadsheet";
 import { toast } from "sonner";
 
 export function ExportImport() {
-  const { exportJSON, importJSON, clearAll, goals, tasks, bucketList, skills } = useAppData();
+  const { exportJSON, importJSON, clearAll, goals, tasks, bucketList, skills, journal } = useAppData();
   const inputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -50,7 +50,7 @@ export function ExportImport() {
 
   const doSpreadsheet = () => {
     try {
-      exportSpreadsheet({ goals, tasks, bucketList, skills });
+      exportSpreadsheet({ goals, tasks, bucketList, skills, journal: journal.entries });
       toast.success("Spreadsheet downloaded");
     } catch {
       toast.error("Couldn't create the spreadsheet");
