@@ -1,4 +1,4 @@
-import { BookOpen, Dumbbell, NotebookPen, Puzzle, Wallet } from "lucide-react";
+import { BookOpen, Brain, Dumbbell, NotebookPen, Puzzle, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -10,9 +10,18 @@ const ICONS: Record<string, typeof Puzzle> = {
   fitness: Dumbbell,
   finance: Wallet,
   journal: NotebookPen,
+  iq: Brain,
 };
 
-export function PluginsView({ onOpenBooks, onOpenJournal }: { onOpenBooks?: () => void; onOpenJournal?: () => void }) {
+export function PluginsView({
+  onOpenBooks,
+  onOpenJournal,
+  onOpenIq,
+}: {
+  onOpenBooks?: () => void;
+  onOpenJournal?: () => void;
+  onOpenIq?: () => void;
+}) {
   const { plugins, setPluginEnabled } = useAppData();
 
   return (
@@ -65,6 +74,11 @@ export function PluginsView({ onOpenBooks, onOpenJournal }: { onOpenBooks?: () =
               {p.id === "journal" && enabled && onOpenJournal && (
                 <Button variant="outline" size="sm" className="self-start" onClick={onOpenJournal}>
                   Open my journal
+                </Button>
+              )}
+              {p.id === "iq" && enabled && onOpenIq && (
+                <Button variant="outline" size="sm" className="self-start" onClick={onOpenIq}>
+                  Open Think
                 </Button>
               )}
             </div>

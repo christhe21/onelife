@@ -21,6 +21,7 @@ import { GoalMarketplace } from "@/components/life/GoalMarketplace";
 import { PluginsView } from "@/components/life/plugins/PluginsView";
 import { JournalView } from "@/components/life/plugins/JournalView";
 import { BooksView } from "@/components/life/plugins/BooksView";
+import { IqView } from "@/components/life/plugins/IqView";
 import { useAppSettingsEffects } from "@/hooks/use-app-settings";
 import { APP_NAME } from "@/lib/site";
 import { BookFinderReturn } from "@/components/life/plugins/BookFinderReturn";
@@ -95,9 +96,16 @@ function Shell() {
       {tab === "tasks" && <Tasks />}
       {tab === "bucket" && <BucketList />}
       {tab === "skills" && <Skills />}
-      {tab === "plugins" && <PluginsView onOpenBooks={() => setTab("books")} onOpenJournal={() => setTab("journal")} />}
+      {tab === "plugins" && (
+        <PluginsView
+          onOpenBooks={() => setTab("books")}
+          onOpenJournal={() => setTab("journal")}
+          onOpenIq={() => setTab("iq")}
+        />
+      )}
       {tab === "books" && <BooksView />}
       {tab === "journal" && <JournalView />}
+      {tab === "iq" && <IqView />}
       {tab === "settings" && (
         <>
           <TourReplayCard />

@@ -15,6 +15,13 @@
       "when": 1793456651821,
       "tag": "0001_suggestions_delete_own",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796558175070,
+      "tag": "0002_create_iq_test_plugin_tables",
+      "breakpoints": true
     }
   ]
 }

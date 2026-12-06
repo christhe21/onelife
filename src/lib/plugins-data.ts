@@ -1,6 +1,6 @@
 export const PLUGINS_DATA_VERSION = 1;
 
-export type PluginId = "books" | "journal";
+export type PluginId = "books" | "journal" | "iq";
 
 export interface PluginMeta {
   id: PluginId | string;
@@ -40,6 +40,14 @@ export const PLUGIN_CATALOG: PluginMeta[] = [
     name: "Journal",
     tagline: "A daily written record",
     description: "Write one page a day, note your mood and tags, use gentle prompts and link reflections to a goal or skill.",
+    available: true,
+  },
+  {
+    id: "iq",
+    name: "Think (IQ Test)",
+    tagline: "Unlimited thinking practice & worldwide leaderboard",
+    description:
+      "Train across General IQ, Math, Biology, Chemistry, Physics and Economics with slowly rising unlimited levels, timing stats, Thinker ranks and a worldwide leaderboard.",
     available: true,
   },
 ];

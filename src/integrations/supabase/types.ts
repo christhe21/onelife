@@ -14,6 +14,213 @@ export type Database = {
   }
   public: {
     Tables: {
+      iq_attempts: {
+        Row: {
+          answered_at: string
+          choice: number
+          correct: boolean
+          created_at: string
+          id: string
+          level: number
+          points: number
+          question_id: string
+          section: string
+          seen_at: string
+          time_spent_ms: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string
+          choice: number
+          correct: boolean
+          created_at?: string
+          id?: string
+          level: number
+          points?: number
+          question_id: string
+          section: string
+          seen_at: string
+          time_spent_ms: number
+          user_id: string
+        }
+        Update: {
+          answered_at?: string
+          choice?: number
+          correct?: boolean
+          created_at?: string
+          id?: string
+          level?: number
+          points?: number
+          question_id?: string
+          section?: string
+          seen_at?: string
+          time_spent_ms?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "iq_attempts_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "iq_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      iq_players: {
+        Row: {
+          country: string
+          created_at: string
+          display_name: string
+          show_on_leaderboard: boolean
+          total_points: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          country?: string
+          created_at?: string
+          display_name: string
+          show_on_leaderboard?: boolean
+          total_points?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          country?: string
+          created_at?: string
+          display_name?: string
+          show_on_leaderboard?: boolean
+          total_points?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      iq_progress: {
+        Row: {
+          consecutive_passes: number
+          created_at: string
+          id: string
+          level: number
+          points: number
+          rounds_completed: number
+          section: string
+          total_answered: number
+          total_correct: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          consecutive_passes?: number
+          created_at?: string
+          id?: string
+          level?: number
+          points?: number
+          rounds_completed?: number
+          section: string
+          total_answered?: number
+          total_correct?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          consecutive_passes?: number
+          created_at?: string
+          id?: string
+          level?: number
+          points?: number
+          rounds_completed?: number
+          section?: string
+          total_answered?: number
+          total_correct?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      iq_question_reports: {
+        Row: {
+          created_at: string
+          id: string
+          question_id: string
+          reason: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          question_id: string
+          reason?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          question_id?: string
+          reason?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "iq_question_reports_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "iq_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      iq_questions: {
+        Row: {
+          active: boolean
+          choices: NonNullable<Json>
+          correct_index: number
+          created_at: string
+          difficulty: number
+          explanation: string
+          id: string
+          level: number
+          prompt: string
+          report_count: number
+          section: string
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          choices: NonNullable<Json>
+          correct_index: number
+          created_at?: string
+          difficulty?: number
+          explanation: string
+          id?: string
+          level?: number
+          prompt: string
+          report_count?: number
+          section: string
+          source?: string
+        }
+        Update: {
+          active?: boolean
+          choices?: NonNullable<Json>
+          correct_index?: number
+          created_at?: string
+          difficulty?: number
+          explanation?: string
+          id?: string
+          level?: number
+          prompt?: string
+          report_count?: number
+          section?: string
+          source?: string
+        }
+        Relationships: []
+      }
       push_subscriptions: {
         Row: {
           auth: string | null

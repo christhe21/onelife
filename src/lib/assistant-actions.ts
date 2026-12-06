@@ -104,7 +104,8 @@ export const ASSISTANT_TOOLS = {
   delete_reading: { description: "Remove a reading session.", input: z.object({ book_id: z.string(), session_id: z.string() }) },
   write_journal_entry: { description: "Add text to a journal entry (appends to that day). date YYYY-MM-DD, defaults to today. mood 1-5 optional, tags optional.", input: z.object({ text: z.string(), date: ns, mood: nn, tags: z.array(z.string()).nullable() }) },
   delete_journal_entry: { description: "Delete the journal entry for a date (YYYY-MM-DD).", input: z.object({ date: z.string() }) },
-  enable_plugin: { description: "Turn a plugin (e.g. books) on or off.", input: z.object({ plugin_id: z.string(), enabled: z.boolean() }) },
+  enable_plugin: { description: "Turn a plugin (books, journal, or iq) on or off.", input: z.object({ plugin_id: z.string(), enabled: z.boolean() }) },
+  iq_progress: { description: "Read-only summary of whether the Think (IQ Test) plugin is enabled and how to open it.", input: z.object({}) },
   add_survival_rule: { description: "Add a Survival Mode protocol item. area: mind, body, work, preparedness.", input: z.object({ title: z.string(), area: ns, guidance: ns }) },
   update_survival_rule: { description: "Edit or enable/disable a Survival Mode protocol item.", input: z.object({ rule_id: z.string(), title: ns, guidance: ns, enabled: nb }) },
   toggle_survival_rule: { description: "Tick / untick a Survival protocol item for a day (default today).", input: z.object({ rule_id: z.string(), date: ns }) },
@@ -509,6 +510,12 @@ export function applyAssistantAction(api: AssistantApi, action: string, args: Re
       else if (args.kind === "skill" && api.skills.some((s) => s.id === args.id)) api.updateSkill(String(args.id), { label: title });
       else throw new Error("Couldn't find that item");
       return `Renamed to “${title}”`;
+    }
+    case "iq_progress": {
+      const enabled = api.plugins?.enabled.includes("iq") ?? false;
+      return enabled
+        ? "Think (IQ Test) is switched on in your sidebar — open it to view your levels, timing stats, and worldwide leaderboard."
+        : "Think (IQ Test) is currently switched off. Ask me to enable the iq plugin to turn it on.";
     }
     case "suggestion_saved":
       return "Suggestion sent — thank you!";
