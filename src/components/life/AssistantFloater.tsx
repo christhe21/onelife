@@ -1,3 +1,5 @@
+import { useServerFn } from "@tanstack/react-start";
+import { getIqDashboard } from "@/lib/iq.functions";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Lightbulb, Loader2, Mic, MicOff, PhoneOff, Sparkles, X, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -30,8 +32,9 @@ type Line = { role: "user" | "assistant" | "action"; text: string };
 
 export function AssistantFloater() {
   const data = useAppData();
+  const fetchIq = useServerFn(getIqDashboard);
   const api = useRef<AssistantApi>(data as unknown as AssistantApi);
-  api.current = data as unknown as AssistantApi;
+  api.current = { ...data, iqProgress: api.current.iqProgress } as unknown as AssistantApi;
   const [visible, setVisible] = useAssistantVisibility();
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
@@ -65,7 +68,15 @@ export function AssistantFloater() {
     onEvent,
     getStartData: async () => {
       const { data: s } = await supabase.auth.getSession();
-      return { token: s.session?.access_token ?? "", context: buildAssistantContext(api.current) };
+      let iqContext = "";
+      if (s.session && data.plugins.enabled.includes("iq")) {
+        try {
+          const progress = await fetchIq();
+          api.current = { ...api.current, iqProgress: progress };
+          iqContext = "\nThink progress (read-only): " + JSON.stringify(progress);
+        } catch { iqContext = "\nThink progress could not be loaded; do not invent scores."; }
+      }
+      return { token: s.session?.access_token ?? "", context: buildAssistantContext(api.current) + iqContext };
     },
   });
   const idle = voice.status === "idle" || voice.status === "closed";

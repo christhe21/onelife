@@ -1,25 +1,35 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  AUTO_HIDE_REPORT_COUNT,
-  IQ_SECTIONS,
-  ROUND_SIZE,
-  calculateQuestionPoints,
-  evaluateRoundOutcome,
-  isIqSection,
-  toClientQuestion,
-  type ClientQuestion,
-  type IqSectionId,
-} from "./iq-levels";
+import { IQ_SECTIONS, ROUND_SIZE, toClientQuestion, type IqSectionId } from "./iq-levels";
 
+const sectionSchema = z.enum(["general", "math", "biology", "chemistry", "physics", "economics"]);
+const answerSchema = z.object({
+  attemptId: z.string(),
+  correct: z.boolean(),
+  correctIndex: z.number(),
+  explanation: z.string(),
+  points: z.number(),
+  flaggedTooFast: z.boolean(),
+  review: z.boolean().optional(),
+});
+const summarySchema = z.object({
+  correctCount: z.number(),
+  scoredCorrectCount: z.number(),
+  totalCount: z.number(),
+  pointsEarned: z.number(),
+  avgTimeMs: z.number(),
+  passedRound: z.boolean(),
+  leveledUp: z.boolean(),
+  nextLevel: z.number(),
+  nextConsecutivePasses: z.number(),
+});
 export interface IqPlayerProfile {
   displayName: string;
   country: string;
   showOnLeaderboard: boolean;
   totalPoints: number;
 }
-
 export interface IqSectionProgress {
   section: IqSectionId;
   level: number;
@@ -30,12 +40,11 @@ export interface IqSectionProgress {
   points: number;
   avgTimeMs: number | null;
 }
-
 export interface IqDashboardData {
   player: IqPlayerProfile | null;
   sections: IqSectionProgress[];
+  history: { section: string; level: number; date: string }[];
 }
-
 export interface LeaderboardEntry {
   rank: number;
   displayName: string;
@@ -44,76 +53,61 @@ export interface LeaderboardEntry {
   isMe: boolean;
 }
 
-const sectionSchema = z.enum([
-  "general",
-  "math",
-  "biology",
-  "chemistry",
-  "physics",
-  "economics",
-]);
-
 export const getIqDashboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<IqDashboardData> => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const userId = context.userId;
-
-    const [playerRes, progressRes, attemptsRes] = await Promise.all([
-      supabaseAdmin
+    const [pr, sr, hr] = await Promise.all([
+      context.supabase
         .from("iq_players")
-        .select("display_name, country, show_on_leaderboard, total_points")
-        .eq("user_id", userId)
+        .select("display_name,country,show_on_leaderboard,total_points")
+        .eq("user_id", context.userId)
         .maybeSingle(),
-      supabaseAdmin
+      context.supabase
         .from("iq_progress")
-        .select("section, level, consecutive_passes, rounds_completed, total_correct, total_answered, points")
-        .eq("user_id", userId),
-      supabaseAdmin
-        .from("iq_attempts")
-        .select("section, time_spent_ms")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(500),
+        .select(
+          "section,level,consecutive_passes,rounds_completed,total_correct,total_answered,points,total_time_ms",
+        )
+        .eq("user_id", context.userId)
+        .limit(6),
+      context.supabase
+        .from("iq_rounds")
+        .select("section,level,finished_at")
+        .eq("user_id", context.userId)
+        .not("finished_at", "is", null)
+        .order("finished_at", { ascending: false })
+        .limit(30),
     ]);
-
-    const progressBySection = new Map(
-      (progressRes.data ?? []).map((row) => [row.section, row]),
-    );
-
-    const timeTotals = new Map<string, { sum: number; count: number }>();
-    for (const a of attemptsRes.data ?? []) {
-      const cur = timeTotals.get(a.section) ?? { sum: 0, count: 0 };
-      cur.sum += a.time_spent_ms;
-      cur.count += 1;
-      timeTotals.set(a.section, cur);
-    }
-
-    const sections: IqSectionProgress[] = IQ_SECTIONS.map((meta) => {
-      const row = progressBySection.get(meta.id);
-      const t = timeTotals.get(meta.id);
-      return {
-        section: meta.id,
-        level: row?.level ?? 1,
-        consecutivePasses: row?.consecutive_passes ?? 0,
-        roundsCompleted: row?.rounds_completed ?? 0,
-        totalCorrect: row?.total_correct ?? 0,
-        totalAnswered: row?.total_answered ?? 0,
-        points: row?.points ?? 0,
-        avgTimeMs: t && t.count > 0 ? Math.round(t.sum / t.count) : null,
-      };
-    });
-
-    const player: IqPlayerProfile | null = playerRes.data
-      ? {
-          displayName: playerRes.data.display_name,
-          country: playerRes.data.country,
-          showOnLeaderboard: playerRes.data.show_on_leaderboard,
-          totalPoints: playerRes.data.total_points,
-        }
-      : null;
-
-    return { player, sections };
+    if (pr.error || sr.error || hr.error)
+      throw new Error("Could not load Think progress. Please try again.");
+    const p = pr.data;
+    return {
+      player: p
+        ? {
+            displayName: p.display_name,
+            country: p.country,
+            showOnLeaderboard: p.show_on_leaderboard,
+            totalPoints: p.total_points,
+          }
+        : null,
+      sections: IQ_SECTIONS.map((s) => {
+        const r = sr.data?.find((x) => x.section === s.id);
+        return {
+          section: s.id,
+          level: r?.level ?? 1,
+          consecutivePasses: r?.consecutive_passes ?? 0,
+          roundsCompleted: r?.rounds_completed ?? 0,
+          totalCorrect: r?.total_correct ?? 0,
+          totalAnswered: r?.total_answered ?? 0,
+          points: r?.points ?? 0,
+          avgTimeMs: r && r.total_answered ? Math.round(r.total_time_ms / r.total_answered) : null,
+        };
+      }),
+      history: (hr.data ?? []).map((r) => ({
+        section: r.section,
+        level: r.level,
+        date: r.finished_at ?? "",
+      })),
+    };
   });
 
 export const saveIqPlayer = createServerFn({ method: "POST" })
@@ -121,374 +115,219 @@ export const saveIqPlayer = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       displayName: z.string().trim().min(2).max(40),
-      country: z.string().trim().max(2),
+      country: z.string().regex(/^([A-Za-z]{2})?$/),
       showOnLeaderboard: z.boolean(),
     }),
   )
   .handler(async ({ data, context }): Promise<IqPlayerProfile> => {
+    // Only profile fields are privileged writes; never copy a client-supplied score.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const userId = context.userId;
-    const country = /^[A-Za-z]{2}$/.test(data.country) ? data.country.toUpperCase() : "";
-
-    const { data: existing } = await supabaseAdmin
+    const row = {
+      display_name: data.displayName,
+      country: data.country.toUpperCase(),
+      show_on_leaderboard: data.showOnLeaderboard,
+    };
+    const { error: insErr } = await supabaseAdmin
       .from("iq_players")
+      .upsert(
+        { user_id: context.userId, ...row },
+        { onConflict: "user_id", ignoreDuplicates: true },
+      );
+    if (insErr) throw new Error("Could not save Thinker profile.");
+    const { data: p, error } = await supabaseAdmin
+      .from("iq_players")
+      .update(row)
+      .eq("user_id", context.userId)
       .select("total_points")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    const totalPoints = existing?.total_points ?? 0;
-
-    const { error } = await supabaseAdmin.from("iq_players").upsert(
-      {
-        user_id: userId,
-        display_name: data.displayName,
-        country,
-        show_on_leaderboard: data.showOnLeaderboard,
-        total_points: totalPoints,
-      },
-      { onConflict: "user_id" },
-    );
-    if (error) throw new Error(error.message);
-
+      .single();
+    if (error || !p) throw new Error("Could not save Thinker profile.");
     return {
       displayName: data.displayName,
-      country,
+      country: row.country,
       showOnLeaderboard: data.showOnLeaderboard,
-      totalPoints,
+      totalPoints: p.total_points,
     };
   });
 
 export const startIqRound = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ section: sectionSchema }))
-  .handler(
-    async ({
-      data,
-      context,
-    }): Promise<{
-      section: IqSectionId;
-      level: number;
-      questions: ClientQuestion[];
-      aiFallbackNotice?: string;
-    }> => {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const userId = context.userId;
-
-      const { data: prog } = await supabaseAdmin
-        .from("iq_progress")
-        .select("level")
-        .eq("user_id", userId)
-        .eq("section", data.section)
-        .maybeSingle();
-
-      const level = prog?.level ?? 1;
-
-      const [seenRes, levelQsRes] = await Promise.all([
-        supabaseAdmin
-          .from("iq_attempts")
-          .select("question_id")
-          .eq("user_id", userId)
-          .eq("section", data.section)
-          .order("created_at", { ascending: false })
-          .limit(500),
-        supabaseAdmin
-          .from("iq_questions")
-          .select("id, section, level, difficulty, prompt, choices, source")
-          .eq("section", data.section)
-          .eq("level", level)
-          .eq("active", true)
-          .order("difficulty", { ascending: true })
-          .limit(60),
-      ]);
-
-      const seenIds = new Set((seenRes.data ?? []).map((r) => r.question_id));
-      const allAtLevel = levelQsRes.data ?? [];
-      let unseen = allAtLevel.filter((q) => !seenIds.has(q.id));
-      let aiFallbackNotice: string | undefined;
-
-      // If not enough unseen questions exist at this level, generate and AI-verify fresh ones.
-      if (unseen.length < ROUND_SIZE) {
-        const needed = ROUND_SIZE - unseen.length;
+  .handler(async ({ data, context }) => {
+    const { data: progress, error: progressErr } = await context.supabase
+      .from("iq_progress")
+      .select("level")
+      .eq("user_id", context.userId)
+      .eq("section", data.section)
+      .maybeSingle();
+    if (progressErr) throw new Error("Could not read your section level.");
+    const level = progress?.level ?? 1;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: recent, error: recentErr } = await supabaseAdmin
+      .from("iq_rounds")
+      .select("id", { count: "exact" })
+      .eq("user_id", context.userId)
+      .gte("created_at", new Date(Date.now() - 60000).toISOString())
+      .limit(5);
+    if (recentErr) throw new Error("Could not start a round.");
+    if ((recent?.length ?? 0) >= 5)
+      throw new Error("Please wait a minute before starting another round.");
+    const { data: pool, error: poolErr } = await supabaseAdmin
+      .from("iq_questions")
+      .select("id,section,level,difficulty,prompt,choices,source")
+      .eq("section", data.section)
+      .eq("level", level)
+      .eq("active", true)
+      .order("id")
+      .limit(100);
+    if (poolErr) throw new Error("Could not load questions.");
+    let questions = pool ?? [];
+    // A saved generation claim prevents concurrent requests or failures from repeatedly spending credits.
+    if (questions.length < ROUND_SIZE && level > 1) {
+      const { data: claimed, error: claimErr } = await supabaseAdmin.rpc("iq_claim_generation", {
+        p_user: context.userId,
+        p_section: data.section,
+        p_level: level,
+      });
+      if (claimErr) throw new Error("Could not prepare questions.");
+      if (claimed) {
         try {
           const { generateVerifiedIqQuestions } = await import("./iq-ai.server");
           const generated = await generateVerifiedIqQuestions({
             section: data.section,
             level,
-            count: Math.max(6, needed + 2),
-            existingPrompts: allAtLevel.map((q) => q.prompt),
+            count: 12,
+            existingPrompts: questions.map((q) => q.prompt),
           });
-          if (generated.length > 0) {
-            const { data: inserted } = await supabaseAdmin
-              .from("iq_questions")
-              .insert(
-                generated.map((g) => ({
-                  section: data.section,
-                  level,
-                  difficulty: g.difficulty,
-                  prompt: g.prompt,
-                  choices: g.choices,
-                  correct_index: g.correct_index,
-                  explanation: g.explanation,
-                  source: "ai",
-                })),
-              )
-              .select("id, section, level, difficulty, prompt, choices, source");
-            if (inserted?.length) {
-              unseen = [...unseen, ...inserted];
-            }
-          }
-        } catch (err) {
-          console.error("AI question generation failed:", err);
-          aiFallbackNotice =
-            "Could not generate new AI questions right now, so this round uses review questions.";
+          if (generated.length < ROUND_SIZE)
+            throw new Error("Not enough questions passed verification.");
+          const { data: inserted, error } = await supabaseAdmin
+            .from("iq_questions")
+            .insert(generated.map((q) => ({ ...q, section: data.section, level, source: "ai" })))
+            .select("id,section,level,difficulty,prompt,choices,source");
+          if (error) throw error;
+          questions = [...questions, ...(inserted ?? [])];
+          await supabaseAdmin
+            .from("iq_generation_jobs")
+            .update({ status: "completed" })
+            .eq("section", data.section)
+            .eq("level", level);
+        } catch (error) {
+          console.error("Think preparation failed", error);
+          await supabaseAdmin
+            .from("iq_generation_jobs")
+            .update({ status: "failed" })
+            .eq("section", data.section)
+            .eq("level", level);
+          throw new Error(
+            "New questions could not be verified. Your progress is safe; please try a different section.",
+          );
         }
       }
-
-      // Fill any remaining slots with active questions from this section if needed.
-      let picked = unseen.slice(0, ROUND_SIZE);
-      if (picked.length < ROUND_SIZE) {
-        const pickedIds = new Set(picked.map((q) => q.id));
-        const { data: extra } = await supabaseAdmin
-          .from("iq_questions")
-          .select("id, section, level, difficulty, prompt, choices, source")
-          .eq("section", data.section)
-          .eq("active", true)
-          .order("level", { ascending: false })
-          .limit(40);
-        for (const q of extra ?? []) {
-          if (picked.length >= ROUND_SIZE) break;
-          if (!pickedIds.has(q.id)) {
-            picked.push(q);
-            pickedIds.add(q.id);
-          }
-        }
-      }
-
-      return {
+    }
+    if (questions.length < ROUND_SIZE)
+      throw new Error(
+        "Questions for this level are still being prepared. Please try a different section.",
+      );
+    const { data: seen, error: seenErr } = await context.supabase
+      .from("iq_attempts")
+      .select("question_id")
+      .eq("user_id", context.userId)
+      .eq("section", data.section)
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (seenErr) throw new Error("Could not read question history.");
+    const seenIds = new Set((seen ?? []).map((x) => x.question_id));
+    // Shuffle within new/review groups, preferring questions never answered before.
+    const shuffled = questions
+      .map((q) => ({ q, tie: Math.random() }))
+      .sort((a, b) => Number(seenIds.has(a.q.id)) - Number(seenIds.has(b.q.id)) || a.tie - b.tie)
+      .slice(0, ROUND_SIZE)
+      .map((x) => x.q);
+    const offsets: Record<string, number> = Object.fromEntries(
+      shuffled.map((q) => [q.id, Math.floor(Math.random() * 4)]),
+    );
+    const { data: r, error: rErr } = await supabaseAdmin
+      .from("iq_rounds")
+      .insert({
+        user_id: context.userId,
         section: data.section,
         level,
-        questions: picked.map(toClientQuestion),
-        ...(aiFallbackNotice ? { aiFallbackNotice } : {}),
-      };
-    },
-  );
+        question_ids: shuffled.map((q) => q.id),
+        choice_offsets: offsets,
+      })
+      .select("id")
+      .single();
+    if (rErr || !r) throw new Error("Could not create a round.");
+    return {
+      roundId: r.id,
+      section: data.section,
+      level,
+      questions: shuffled.map((q) => toClientQuestion(q, offsets[q.id] ?? 0)),
+    };
+  });
 
+export const markIqQuestionSeen = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ roundId: z.string().uuid(), questionId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: stamp, error } = await supabaseAdmin.rpc("iq_mark_seen", {
+      p_user: context.userId,
+      p_round: data.roundId,
+      p_question: data.questionId,
+    });
+    if (error || !stamp) throw new Error("Could not start question timing. Please retry.");
+    return { seenAt: stamp };
+  });
 export const submitIqAnswer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
+      roundId: z.string().uuid(),
       questionId: z.string().uuid(),
       choice: z.number().int().min(0).max(3),
-      seenAt: z.string().datetime(),
-      timeSpentMs: z.number().int().min(0).max(3_600_000),
+      timeSpentMs: z.number().int().min(0).max(3600000),
     }),
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const userId = context.userId;
-
-    const { data: q, error: qErr } = await supabaseAdmin
-      .from("iq_questions")
-      .select("id, section, level, difficulty, correct_index, explanation")
-      .eq("id", data.questionId)
-      .single();
-
-    if (qErr || !q) throw new Error("Question not found");
-
-    const correct = data.choice === q.correct_index;
-    const { points, flaggedTooFast } = calculateQuestionPoints({
-      correct,
-      difficulty: q.difficulty,
-      timeSpentMs: data.timeSpentMs,
+    const { data: result, error } = await supabaseAdmin.rpc("iq_submit_answer", {
+      p_user: context.userId,
+      p_round: data.roundId,
+      p_question: data.questionId,
+      p_choice: data.choice,
+      p_active_ms: data.timeSpentMs,
     });
-
-    const { data: attempt, error: aErr } = await supabaseAdmin
-      .from("iq_attempts")
-      .insert({
-        user_id: userId,
-        question_id: q.id,
-        section: q.section,
-        level: q.level,
-        seen_at: data.seenAt,
-        answered_at: new Date().toISOString(),
-        time_spent_ms: data.timeSpentMs,
-        choice: data.choice,
-        correct,
-        points,
-      })
-      .select("id")
-      .single();
-
-    if (aErr || !attempt) throw new Error(aErr?.message ?? "Could not record attempt");
-
-    // Update section progress
-    const { data: existingProg } = await supabaseAdmin
-      .from("iq_progress")
-      .select("id, level, consecutive_passes, rounds_completed, total_correct, total_answered, points")
-      .eq("user_id", userId)
-      .eq("section", q.section)
-      .maybeSingle();
-
-    const nextSectionPoints = (existingProg?.points ?? 0) + points;
-    const { error: pErr } = await supabaseAdmin.from("iq_progress").upsert(
-      {
-        user_id: userId,
-        section: q.section,
-        level: existingProg?.level ?? 1,
-        consecutive_passes: existingProg?.consecutive_passes ?? 0,
-        rounds_completed: existingProg?.rounds_completed ?? 0,
-        total_correct: (existingProg?.total_correct ?? 0) + (correct ? 1 : 0),
-        total_answered: (existingProg?.total_answered ?? 0) + 1,
-        points: nextSectionPoints,
-      },
-      { onConflict: "user_id,section" },
-    );
-    if (pErr) throw new Error(pErr.message);
-
-    // Update player total points
-    const { data: existingPlayer } = await supabaseAdmin
-      .from("iq_players")
-      .select("display_name, country, show_on_leaderboard, total_points")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    const nextTotalPoints = (existingPlayer?.total_points ?? 0) + points;
-    if (existingPlayer) {
-      await supabaseAdmin
-        .from("iq_players")
-        .update({ total_points: nextTotalPoints })
-        .eq("user_id", userId);
-    } else {
-      await supabaseAdmin.from("iq_players").insert({
-        user_id: userId,
-        display_name: "Thinker",
-        country: "",
-        show_on_leaderboard: false,
-        total_points: nextTotalPoints,
-      });
-    }
-
-    return {
-      attemptId: attempt.id,
-      correct,
-      correctIndex: q.correct_index,
-      explanation: q.explanation,
-      points,
-      flaggedTooFast,
-      sectionPoints: nextSectionPoints,
-      totalPoints: nextTotalPoints,
-    };
+    if (error) throw new Error("Could not record this answer. Please retry this question.");
+    return answerSchema.parse(result);
   });
-
 export const finishIqRound = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({
-      section: sectionSchema,
-      attemptIds: z.array(z.string().uuid()).min(1).max(20),
-    }),
-  )
+  .inputValidator(z.object({ roundId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const userId = context.userId;
-
-    const [{ data: attempts }, { data: prog }] = await Promise.all([
-      supabaseAdmin
-        .from("iq_attempts")
-        .select("id, correct, points, time_spent_ms")
-        .eq("user_id", userId)
-        .eq("section", data.section)
-        .in("id", data.attemptIds),
-      supabaseAdmin
-        .from("iq_progress")
-        .select("level, consecutive_passes, rounds_completed, total_correct, total_answered, points")
-        .eq("user_id", userId)
-        .eq("section", data.section)
-        .maybeSingle(),
-    ]);
-
-    const rows = attempts ?? [];
-    const validCorrect = rows.filter((a) => a.correct && a.points > 0).length;
-    const totalPointsInRound = rows.reduce((s, a) => s + a.points, 0);
-    const avgTimeMs =
-      rows.length > 0
-        ? Math.round(rows.reduce((s, a) => s + a.time_spent_ms, 0) / rows.length)
-        : 0;
-
-    const currentLevel = prog?.level ?? 1;
-    const outcome = evaluateRoundOutcome({
-      currentLevel,
-      consecutivePasses: prog?.consecutive_passes ?? 0,
-      correctInRound: validCorrect,
-      roundSize: rows.length,
+    const { data: result, error } = await supabaseAdmin.rpc("iq_finish_round", {
+      p_user: context.userId,
+      p_round: data.roundId,
     });
-
-    await supabaseAdmin.from("iq_progress").upsert(
-      {
-        user_id: userId,
-        section: data.section,
-        level: outcome.nextLevel,
-        consecutive_passes: outcome.nextConsecutivePasses,
-        rounds_completed: (prog?.rounds_completed ?? 0) + 1,
-        total_correct: prog?.total_correct ?? 0,
-        total_answered: prog?.total_answered ?? 0,
-        points: prog?.points ?? 0,
-      },
-      { onConflict: "user_id,section" },
-    );
-
-    return {
-      correctCount: rows.filter((a) => a.correct).length,
-      scoredCorrectCount: validCorrect,
-      totalCount: rows.length,
-      pointsEarned: totalPointsInRound,
-      avgTimeMs,
-      ...outcome,
-    };
+    if (error) throw new Error("Complete all ten questions before finishing the round.");
+    return summarySchema.parse(result);
   });
-
 export const reportIqQuestion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    z.object({
-      questionId: z.string().uuid(),
-      reason: z.string().trim().max(300).optional(),
-    }),
+    z.object({ questionId: z.string().uuid(), reason: z.string().trim().max(300).optional() }),
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const userId = context.userId;
-
-    const { error: insErr } = await supabaseAdmin.from("iq_question_reports").insert({
-      user_id: userId,
-      question_id: data.questionId,
-      reason: data.reason ?? "",
+    const { data: created, error } = await supabaseAdmin.rpc("iq_report", {
+      p_user: context.userId,
+      p_question: data.questionId,
+      p_reason: data.reason ?? "",
     });
-
-    if (insErr) {
-      if (insErr.code === "23505") {
-        return { reported: true, alreadyReported: true };
-      }
-      throw new Error(insErr.message);
-    }
-
-    const { count } = await supabaseAdmin
-      .from("iq_question_reports")
-      .select("id", { count: "exact", head: true })
-      .eq("question_id", data.questionId);
-
-    const reportCount = count ?? 1;
-    await supabaseAdmin
-      .from("iq_questions")
-      .update({
-        report_count: reportCount,
-        active: reportCount < AUTO_HIDE_REPORT_COUNT,
-      })
-      .eq("id", data.questionId);
-
-    return { reported: true, alreadyReported: false };
+    if (error) throw new Error("Could not send report.");
+    return { reported: true, alreadyReported: !created };
   });
-
 export const getIqLeaderboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
@@ -498,107 +337,18 @@ export const getIqLeaderboard = createServerFn({ method: "GET" })
     }),
   )
   .handler(async ({ data, context }): Promise<{ entries: LeaderboardEntry[] }> => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const userId = context.userId;
-
-    if (data.period === "week") {
-      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-      let q = supabaseAdmin
-        .from("iq_attempts")
-        .select("user_id, points")
-        .gte("created_at", weekAgo)
-        .gt("points", 0)
-        .limit(5000);
-      if (data.section !== "all" && isIqSection(data.section)) {
-        q = q.eq("section", data.section);
-      }
-      const { data: attempts } = await q;
-      const totals = new Map<string, number>();
-      for (const a of attempts ?? []) {
-        totals.set(a.user_id, (totals.get(a.user_id) ?? 0) + a.points);
-      }
-      const userIds = Array.from(totals.keys());
-      if (userIds.length === 0) return { entries: [] };
-
-      const { data: players } = await supabaseAdmin
-        .from("iq_players")
-        .select("user_id, display_name, country, show_on_leaderboard")
-        .in("user_id", userIds)
-        .eq("show_on_leaderboard", true);
-
-      const sorted = (players ?? [])
-        .map((p) => ({
-          userId: p.user_id,
-          displayName: p.display_name,
-          country: p.country,
-          points: totals.get(p.user_id) ?? 0,
-        }))
-        .sort((a, b) => b.points - a.points)
-        .slice(0, 50);
-
-      return {
-        entries: sorted.map((row, idx) => ({
-          rank: idx + 1,
-          displayName: row.displayName,
-          country: row.country,
-          points: row.points,
-          isMe: row.userId === userId,
-        })),
-      };
-    }
-
-    if (data.section === "all") {
-      const { data: players } = await supabaseAdmin
-        .from("iq_players")
-        .select("user_id, display_name, country, total_points")
-        .eq("show_on_leaderboard", true)
-        .gt("total_points", 0)
-        .order("total_points", { ascending: false })
-        .limit(50);
-
-      return {
-        entries: (players ?? []).map((p, idx) => ({
-          rank: idx + 1,
-          displayName: p.display_name,
-          country: p.country,
-          points: p.total_points,
-          isMe: p.user_id === userId,
-        })),
-      };
-    }
-
-    // Per-section all-time leaderboard
-    const { data: rows } = await supabaseAdmin
-      .from("iq_progress")
-      .select("user_id, points")
-      .eq("section", data.section)
-      .gt("points", 0)
-      .order("points", { ascending: false })
-      .limit(100);
-
-    const ids = (rows ?? []).map((r) => r.user_id);
-    if (ids.length === 0) return { entries: [] };
-
-    const { data: players } = await supabaseAdmin
-      .from("iq_players")
-      .select("user_id, display_name, country, show_on_leaderboard")
-      .in("user_id", ids)
-      .eq("show_on_leaderboard", true);
-
-    const playerMap = new Map((players ?? []).map((p) => [p.user_id, p]));
-    const entries: LeaderboardEntry[] = [];
-    for (const r of rows ?? []) {
-      const p = playerMap.get(r.user_id);
-      if (!p) continue;
-      entries.push({
-        rank: entries.length + 1,
-        displayName: p.display_name,
-        country: p.country,
-        points: r.points,
-        isMe: r.user_id === userId,
-      });
-      if (entries.length >= 50) break;
-    }
-
-    return { entries };
+    const { data: rows, error } = await context.supabase.rpc("iq_leaderboard", {
+      p_section: data.section,
+      p_period: data.period,
+    });
+    if (error) throw new Error("Could not load worldwide rankings.");
+    return {
+      entries: (rows ?? []).map((r) => ({
+        rank: Number(r.rank_position),
+        displayName: r.display_name,
+        country: r.country,
+        points: Number(r.points),
+        isMe: r.is_me,
+      })),
+    };
   });

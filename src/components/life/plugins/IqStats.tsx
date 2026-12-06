@@ -3,7 +3,13 @@ import { getOverallRank } from "@/lib/rank";
 import { IQ_SECTIONS } from "@/lib/iq-levels";
 import type { IqSectionProgress } from "@/lib/iq.functions";
 
-export function IqStats({ sections }: { sections: IqSectionProgress[] }) {
+export function IqStats({
+  sections,
+  history,
+}: {
+  sections: IqSectionProgress[];
+  history: { section: string; level: number; date: string }[];
+}) {
   const totalAnswered = sections.reduce((s, x) => s + x.totalAnswered, 0);
   const totalCorrect = sections.reduce((s, x) => s + x.totalCorrect, 0);
   const overallAccuracy = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
@@ -11,15 +17,15 @@ export function IqStats({ sections }: { sections: IqSectionProgress[] }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-lg border border-border bg-card p-4">
           <div className="text-xs text-muted-foreground">Questions answered</div>
           <div className="mt-1 font-display text-2xl font-semibold">{totalAnswered}</div>
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-lg border border-border bg-card p-4">
           <div className="text-xs text-muted-foreground">Overall accuracy</div>
           <div className="mt-1 font-display text-2xl font-semibold">{overallAccuracy}%</div>
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-lg border border-border bg-card p-4">
           <div className="text-xs text-muted-foreground">Highest section level</div>
           <div className="mt-1 font-display text-2xl font-semibold">
             Level {Math.max(1, ...sections.map((s) => s.level))}
@@ -27,7 +33,7 @@ export function IqStats({ sections }: { sections: IqSectionProgress[] }) {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <div className="overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border text-xs text-muted-foreground">
             <tr>
@@ -68,6 +74,24 @@ export function IqStats({ sections }: { sections: IqSectionProgress[] }) {
           </tbody>
         </table>
       </div>
+      {history.length > 0 && (
+        <section className="border-t border-border pt-4">
+          <h2 className="mb-3 font-display font-semibold">Recent rounds</h2>
+          <ul className="divide-y divide-border">
+            {history.map((r, i) => (
+              <li key={`${r.date}-${i}`} className="flex justify-between gap-3 py-2 text-sm">
+                <span>
+                  {IQ_SECTIONS.find((s) => s.id === r.section)?.shortName ?? r.section} · Level{" "}
+                  {r.level}
+                </span>
+                <time className="text-muted-foreground" dateTime={r.date}>
+                  {new Date(r.date).toLocaleDateString("en-GB")}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

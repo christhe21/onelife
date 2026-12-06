@@ -40,6 +40,10 @@ export const Route = createFileRoute("/app")({
         content:
           `The ${APP_NAME} workspace: organize goals by skill, track milestones, manage tasks and schedule everything on your calendar.`,
       },
+      { property: "og:title", content: `Your workspace — ${APP_NAME}` },
+      { property: "og:description", content: "Goals, calendars, books, journaling and Think practice in your private workspace." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

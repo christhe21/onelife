@@ -22,6 +22,34 @@
       "when": 1796558175070,
       "tag": "0002_create_iq_test_plugin_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796559819304,
+      "tag": "0003_secure_think_rounds_and_scoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796560033644,
+      "tag": "0004_expand_checked_think_bank",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796560065548,
+      "tag": "0005_shuffle_think_answer_options",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796560114381,
+      "tag": "0006_make_checked_bank_variants_distinct",
+      "breakpoints": true
     }
   ]
 }

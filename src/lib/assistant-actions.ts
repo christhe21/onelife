@@ -1,3 +1,4 @@
+import type { IqDashboardData } from "./iq.functions";
 import type { JournalEntry, JournalState } from "./journal-data";
 import { z } from "zod";
 import type { BucketItem, Goal, SubGoal, SubTask, Skill, Task } from "./app-data";
@@ -12,6 +13,7 @@ export interface AssistantApi {
   tasks: Task[];
   books: BooksState;
   journal?: JournalState;
+  iqProgress?: IqDashboardData;
   upsertJournalEntry?: (date: string, patch: Partial<Omit<JournalEntry, "id" | "date" | "createdAt" | "updatedAt">>, append?: string) => void;
   deleteJournalEntry?: (id: string) => void;
   bucketList?: BucketItem[];
@@ -105,7 +107,7 @@ export const ASSISTANT_TOOLS = {
   write_journal_entry: { description: "Add text to a journal entry (appends to that day). date YYYY-MM-DD, defaults to today. mood 1-5 optional, tags optional.", input: z.object({ text: z.string(), date: ns, mood: nn, tags: z.array(z.string()).nullable() }) },
   delete_journal_entry: { description: "Delete the journal entry for a date (YYYY-MM-DD).", input: z.object({ date: z.string() }) },
   enable_plugin: { description: "Turn a plugin (books, journal, or iq) on or off.", input: z.object({ plugin_id: z.string(), enabled: z.boolean() }) },
-  iq_progress: { description: "Read-only summary of whether the Think (IQ Test) plugin is enabled and how to open it.", input: z.object({}) },
+  iq_progress: { description: "Read your actual Think levels, section accuracy and points; never changes scores or answers.", input: z.object({}) },
   add_survival_rule: { description: "Add a Survival Mode protocol item. area: mind, body, work, preparedness.", input: z.object({ title: z.string(), area: ns, guidance: ns }) },
   update_survival_rule: { description: "Edit or enable/disable a Survival Mode protocol item.", input: z.object({ rule_id: z.string(), title: ns, guidance: ns, enabled: nb }) },
   toggle_survival_rule: { description: "Tick / untick a Survival protocol item for a day (default today).", input: z.object({ rule_id: z.string(), date: ns }) },
@@ -514,7 +516,7 @@ export function applyAssistantAction(api: AssistantApi, action: string, args: Re
     case "iq_progress": {
       const enabled = api.plugins?.enabled.includes("iq") ?? false;
       return enabled
-        ? "Think (IQ Test) is switched on in your sidebar — open it to view your levels, timing stats, and worldwide leaderboard."
+        ? api.iqProgress ? JSON.stringify(api.iqProgress) : "Open Think to view your progress, or start a new assistant session to load it."
         : "Think (IQ Test) is currently switched off. Ask me to enable the iq plugin to turn it on.";
     }
     case "suggestion_saved":

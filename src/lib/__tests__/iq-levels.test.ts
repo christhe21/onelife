@@ -12,8 +12,10 @@ import {
 describe("iq-levels rules", () => {
   it("increases difficulty very slowly with no upper cap", () => {
     expect(targetDifficultyForLevel(1)).toBe(1);
-    expect(targetDifficultyForLevel(2)).toBe(3);
-    expect(targetDifficultyForLevel(10)).toBeGreaterThan(targetDifficultyForLevel(5));
+    expect(targetDifficultyForLevel(2)).toBe(1);
+    expect(targetDifficultyForLevel(10)).toBe(1);
+    expect(targetDifficultyForLevel(11)).toBe(2);
+    expect(targetDifficultyForLevel(10)).toBe(targetDifficultyForLevel(5));
     expect(targetDifficultyForLevel(100)).toBeGreaterThan(targetDifficultyForLevel(50));
   });
 
@@ -47,6 +49,17 @@ describe("iq-levels rules", () => {
     expect(failed.leveledUp).toBe(false);
     expect(failed.nextLevel).toBe(4);
     expect(failed.nextConsecutivePasses).toBe(0);
+  });
+
+  it("never advances from an incomplete round", () => {
+    expect(
+      evaluateRoundOutcome({
+        currentLevel: 1,
+        consecutivePasses: 1,
+        correctInRound: 5,
+        roundSize: 5,
+      }).nextLevel,
+    ).toBe(1);
   });
 
   it("scales points with difficulty, caps speed bonus low, and blocks inhumanly fast answers", () => {
@@ -85,6 +98,24 @@ describe("iq-levels rules", () => {
       timeSpentMs: 10_000,
     });
     expect(wrong.points).toBe(0);
+  });
+
+  it("rotates choices without disclosing the answer key", () => {
+    const result = toClientQuestion(
+      {
+        id: "q",
+        section: "math",
+        level: 1,
+        difficulty: 1,
+        prompt: "Sum?",
+        choices: ["1", "2", "3", "4"],
+        correct_index: 2,
+        source: "bank",
+      },
+      1,
+    );
+    expect(result.choices).toEqual(["2", "3", "4", "1"]);
+    expect("correct_index" in result).toBe(false);
   });
 
   it("never sends correct_index or explanation to the client before submit", () => {

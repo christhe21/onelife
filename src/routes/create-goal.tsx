@@ -13,6 +13,10 @@ export const Route = createFileRoute("/create-goal")({
         content:
           "Author a complete goal: milestones, tasks, subtasks, and recurring schedules with daily, weekly, monthly presets.",
       },
+      { property: "og:title", content: `Create a Goal — ${APP_NAME}` },
+      { property: "og:description", content: "Turn a goal into milestones, tasks and a recurring schedule." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
 });

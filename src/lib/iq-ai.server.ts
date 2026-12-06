@@ -115,7 +115,7 @@ export async function generateVerifiedIqQuestions(params: {
     }[];
   }>({
     schemaName: "iq_question_batch",
-    schema: QUESTION_BATCH_SCHEMA as unknown as Record<string, unknown>,
+    schema: QUESTION_BATCH_SCHEMA,
     instructions:
       "You write crystal-clear, culturally fair, globally accessible multiple-choice reasoning and knowledge questions. " +
       "Avoid region-specific slang or trivia. Every question must have exactly 4 distinct choices, exactly one unambiguously correct answer, " +
@@ -147,23 +147,22 @@ export async function generateVerifiedIqQuestions(params: {
     index,
     prompt: q.prompt,
     choices: q.choices,
+    explanation: q.explanation,
   }));
 
   const verification = await collectStructuredJson<{
     verdicts: { index: number; valid: boolean; verified_correct_index: number }[];
   }>({
     schemaName: "iq_question_verification",
-    schema: VERIFY_BATCH_SCHEMA as unknown as Record<string, unknown>,
+    schema: VERIFY_BATCH_SCHEMA,
     instructions:
       "You are a strict exam verifier. Solve each multiple-choice question independently. " +
-      "Mark valid=true ONLY if there is one unambiguous, factually and mathematically correct choice among the 4 options. " +
+      "Mark valid=true ONLY if there is one unambiguous, factually and mathematically correct choice among the 4 options and the supplied explanation is accurate. " +
       "Return the 0-based index of the true answer as verified_correct_index.",
     input: JSON.stringify(reviewPayload),
   });
 
-  const verdictMap = new Map(
-    (verification.verdicts ?? []).map((v) => [v.index, v]),
-  );
+  const verdictMap = new Map((verification.verdicts ?? []).map((v) => [v.index, v]));
 
   const verified: GeneratedQuestion[] = [];
   for (let i = 0; i < candidates.length; i++) {
@@ -172,14 +171,11 @@ export async function generateVerifiedIqQuestions(params: {
     if (!q || !v || !v.valid || v.verified_correct_index !== q.correct_index) {
       continue;
     }
+    const [a, b, c, d] = q.choices;
+    if (!a || !b || !c || !d) continue;
     verified.push({
       prompt: q.prompt.trim(),
-      choices: [
-        q.choices[0]!.trim(),
-        q.choices[1]!.trim(),
-        q.choices[2]!.trim(),
-        q.choices[3]!.trim(),
-      ],
+      choices: [a.trim(), b.trim(), c.trim(), d.trim()],
       correct_index: q.correct_index,
       explanation: q.explanation.trim(),
       difficulty,

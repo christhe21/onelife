@@ -110,7 +110,7 @@ export function AppShell({ tab, onTab, children, stats, onHome, onSurvival }: Pr
       (n.id !== "journal" || isPluginEnabled("journal")) &&
       (n.id !== "iq" || isPluginEnabled("iq")),
   );
-  const active = NAV.find((n) => n.id === tab)!;
+  const active = NAV.find((n) => n.id === tab) ?? { id: "dashboard" as const, label: "Dashboard", icon: LayoutDashboard, hint: "Overview & progress" };
 
   return (
     <div className="min-h-screen bg-background text-foreground">

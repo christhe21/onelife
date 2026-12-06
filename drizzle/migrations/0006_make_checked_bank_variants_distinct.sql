@@ -1,0 +1,2 @@
+DO $$ DECLARE d text; BEGIN SELECT pg_get_functiondef('public.iq_checked_bank_question(text,integer,integer)'::regprocedure) INTO d; d:=replace(d,'a integer:=2+l+v','a integer:=2+(l-1)*20+v'); EXECUTE d; END $$;
+UPDATE public.iq_questions q SET prompt=seed.body->>'prompt',choices=seed.body->'choices',explanation=seed.body->>'explanation' FROM (SELECT id,public.iq_checked_bank_question(section,level,bank_variant) AS body FROM public.iq_questions WHERE bank_variant IS NOT NULL) seed WHERE q.id=seed.id;

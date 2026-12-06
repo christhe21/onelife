@@ -11,9 +11,15 @@ import {
   type ClientQuestion,
   type IqSectionId,
 } from "@/lib/iq-levels";
-import { finishIqRound, reportIqQuestion, submitIqAnswer } from "@/lib/iq.functions";
+import {
+  finishIqRound,
+  markIqQuestionSeen,
+  reportIqQuestion,
+  submitIqAnswer,
+} from "@/lib/iq.functions";
 
 interface Props {
+  roundId: string;
   section: IqSectionId;
   level: number;
   questions: ClientQuestion[];
@@ -29,6 +35,7 @@ interface AnswerFeedback {
   points: number;
   flaggedTooFast: boolean;
   chosenIndex: number;
+  review?: boolean;
 }
 
 interface RoundSummary {
@@ -43,8 +50,20 @@ interface RoundSummary {
   nextConsecutivePasses: number;
 }
 
-export function IqRound({ section, level, questions, aiFallbackNotice, onExit, onPlayAgain }: Props) {
+export function IqRound({
+  roundId,
+  section,
+  level,
+  questions,
+  aiFallbackNotice,
+  onExit,
+  onPlayAgain,
+}: Props) {
   const submitFn = useServerFn(submitIqAnswer);
+  const markSeenFn = useServerFn(markIqQuestionSeen);
+  const [timingReady, setTimingReady] = useState(false);
+  const [timingError, setTimingError] = useState(false);
+  const [timingRetry, setTimingRetry] = useState(0);
   const finishFn = useServerFn(finishIqRound);
   const reportFn = useServerFn(reportIqQuestion);
 
@@ -58,23 +77,36 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
   const [displaySec, setDisplaySec] = useState(0);
 
   // Per-question internal timing (pauses when tab is hidden)
-  const seenAtRef = useRef<string>(new Date().toISOString());
   const activeMsRef = useRef<number>(0);
-  const segmentStartRef = useRef<number | null>(Date.now());
+  const segmentStartRef = useRef<number | null>(null);
 
   const current = questions[index];
   const meta = IQ_SECTIONS.find((s) => s.id === section);
 
   useEffect(() => {
-    seenAtRef.current = new Date().toISOString();
+    let active = true;
+    setTimingReady(false);
+    setTimingError(false);
     activeMsRef.current = 0;
-    segmentStartRef.current =
-      typeof document !== "undefined" && document.visibilityState === "hidden" ? null : Date.now();
+    segmentStartRef.current = null;
     setDisplaySec(0);
-  }, [index, current?.id]);
+    if (current)
+      markSeenFn({ data: { roundId, questionId: current.id } })
+        .then(() => {
+          if (!active) return;
+          segmentStartRef.current = document.visibilityState === "hidden" ? null : Date.now();
+          setTimingReady(true);
+        })
+        .catch(() => {
+          if (active) setTimingError(true);
+        });
+    return () => {
+      active = false;
+    };
+  }, [current?.id, roundId, markSeenFn, timingRetry]);
 
   useEffect(() => {
-    if (feedback || summary) {
+    if (feedback || summary || !timingReady) {
       if (segmentStartRef.current !== null) {
         activeMsRef.current += Date.now() - segmentStartRef.current;
         segmentStartRef.current = null;
@@ -96,7 +128,8 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
     document.addEventListener("visibilitychange", onVisibility);
     const id = window.setInterval(() => {
       const live =
-        activeMsRef.current + (segmentStartRef.current !== null ? Date.now() - segmentStartRef.current : 0);
+        activeMsRef.current +
+        (segmentStartRef.current !== null ? Date.now() - segmentStartRef.current : 0);
       setDisplaySec(Math.floor(live / 1000));
     }, 500);
 
@@ -104,16 +137,17 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(id);
     };
-  }, [feedback, summary]);
+  }, [feedback, summary, timingReady]);
 
   const getElapsedMs = () => {
     const live =
-      activeMsRef.current + (segmentStartRef.current !== null ? Date.now() - segmentStartRef.current : 0);
+      activeMsRef.current +
+      (segmentStartRef.current !== null ? Date.now() - segmentStartRef.current : 0);
     return Math.max(0, Math.round(live));
   };
 
   const handleChoose = async (choice: number) => {
-    if (!current || feedback || submitting) return;
+    if (!current || feedback || submitting || !timingReady) return;
     const elapsed = getElapsedMs();
     if (segmentStartRef.current !== null) {
       activeMsRef.current = elapsed;
@@ -125,7 +159,7 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
         data: {
           questionId: current.id,
           choice,
-          seenAt: seenAtRef.current,
+          roundId,
           timeSpentMs: elapsed,
         },
       });
@@ -137,8 +171,10 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
         points: res.points,
         flaggedTooFast: res.flaggedTooFast,
         chosenIndex: choice,
+        review: res.review,
       });
     } catch (err) {
+      segmentStartRef.current = document.visibilityState === "hidden" ? null : Date.now();
       toast.error(err instanceof Error ? err.message : "Could not submit answer");
     } finally {
       setSubmitting(false);
@@ -153,7 +189,7 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
     }
     setSubmitting(true);
     try {
-      const res = await finishFn({ data: { section, attemptIds } });
+      const res = await finishFn({ data: { roundId } });
       setSummary(res);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not finish round");
@@ -165,7 +201,9 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
   const handleReport = async () => {
     if (!current || reportedIds.has(current.id)) return;
     try {
-      const res = await reportFn({ data: { questionId: current.id, reason: "Player flagged issue" } });
+      const res = await reportFn({
+        data: { questionId: current.id, reason: "Player flagged issue" },
+      });
       setReportedIds((prev) => new Set(prev).add(current.id));
       toast.success(
         res.alreadyReported
@@ -179,7 +217,7 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
 
   if (summary) {
     return (
-      <div className="mx-auto max-w-xl space-y-5 rounded-xl border border-border bg-card p-6">
+      <div className="mx-auto max-w-xl space-y-5 py-6">
         <div className="space-y-1">
           <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             {meta?.name} · Level {level}
@@ -216,17 +254,18 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
           {summary.leveledUp ? (
             <span className="flex items-center gap-2 font-medium text-foreground">
               <Sparkles className="h-4 w-4 text-primary" />
-              You passed {PASSES_TO_LEVEL_UP} rounds in a row and moved gently up to Level {summary.nextLevel}.
+              You passed {PASSES_TO_LEVEL_UP} rounds in a row and moved gently up to Level{" "}
+              {summary.nextLevel}.
             </span>
           ) : summary.passedRound ? (
             <span>
-              Pass {summary.nextConsecutivePasses} of {PASSES_TO_LEVEL_UP} for Level {level}. One more
-              round of {ROUND_PASS_SCORE}+/{summary.totalCount} moves you to Level {level + 1}.
+              Pass {summary.nextConsecutivePasses} of {PASSES_TO_LEVEL_UP} for Level {level}. One
+              more round of {ROUND_PASS_SCORE}+/{summary.totalCount} moves you to Level {level + 1}.
             </span>
           ) : (
             <span>
-              You stay at Level {level} — wrong answers never drop your level. Score {ROUND_PASS_SCORE}/
-              {summary.totalCount} twice in a row when you're ready to move up.
+              You stay at Level {level} — wrong answers never drop your level. Score{" "}
+              {ROUND_PASS_SCORE}/{summary.totalCount} twice in a row when you're ready to move up.
             </span>
           )}
         </div>
@@ -243,8 +282,10 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
 
   if (!current) {
     return (
-      <div className="mx-auto max-w-xl rounded-xl border border-border bg-card p-6 text-center space-y-3">
-        <p className="text-sm text-muted-foreground">No questions available for this section right now.</p>
+      <div className="mx-auto max-w-xl rounded-lg border border-border bg-card p-6 text-center space-y-3">
+        <p className="text-sm text-muted-foreground">
+          No questions available for this section right now.
+        </p>
         <Button variant="outline" onClick={() => onExit(false)}>
           Back
         </Button>
@@ -288,85 +329,105 @@ export function IqRound({ section, level, questions, aiFallbackNotice, onExit, o
         </div>
       )}
 
-      <div className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-lg font-medium leading-snug sm:text-xl">{current.prompt}</h2>
-          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-            {current.source === "ai" ? "AI-verified" : "Bank"}
-          </span>
+      {!timingReady && !feedback ? (
+        <div className="py-8 text-center text-sm text-muted-foreground" role="status">
+          {timingError ? (
+            <Button variant="outline" onClick={() => setTimingRetry((v) => v + 1)}>
+              Retry question
+            </Button>
+          ) : (
+            "Preparing question…"
+          )}
         </div>
-
-        <div className="space-y-2.5">
-          {current.choices.map((choice, idx) => {
-            const letter = String.fromCharCode(65 + idx);
-            const isCorrectChoice = feedback && idx === feedback.correctIndex;
-            const isWrongChosen = feedback && idx === feedback.chosenIndex && !feedback.correct;
-            return (
-              <button
-                key={idx}
-                type="button"
-                disabled={Boolean(feedback) || submitting}
-                onClick={() => handleChoose(idx)}
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors",
-                  !feedback && "border-border bg-background hover:bg-accent",
-                  isCorrectChoice && "border-primary bg-primary/10 font-medium text-foreground",
-                  isWrongChosen && "border-destructive bg-destructive/10 text-foreground",
-                  feedback && !isCorrectChoice && !isWrongChosen && "border-border/60 opacity-60",
-                )}
-              >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-xs font-semibold">
-                  {letter}
-                </span>
-                <span className="flex-1">{choice}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {feedback && (
-          <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                {feedback.correct ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
-                    <span>
-                      Correct{feedback.points > 0 ? ` · +${feedback.points} pts` : ""}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-4 w-4 text-destructive" />
-                    <span>Not quite</span>
-                  </>
-                )}
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleReport}
-                disabled={reportedIds.has(current.id)}
-                className="h-7 px-2 text-xs text-muted-foreground"
-              >
-                <Flag className="h-3 w-3" />
-                {reportedIds.has(current.id) ? "Reported" : "Report question"}
-              </Button>
-            </div>
-            {feedback.flaggedTooFast && (
-              <p className="text-xs text-muted-foreground">
-                Answered faster than reading speed, so no points were awarded for this question.
-              </p>
-            )}
-            <p className="text-sm leading-relaxed text-muted-foreground">{feedback.explanation}</p>
-            <div className="pt-1">
-              <Button onClick={handleNext} disabled={submitting}>
-                {index + 1 < questions.length ? "Next question" : "See round results"}
-              </Button>
-            </div>
+      ) : (
+        <div className="space-y-5 py-5 sm:py-6">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-display text-lg font-medium leading-snug sm:text-xl">
+              {current.prompt}
+            </h2>
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              {current.source === "ai" ? "AI-verified" : "Bank"}
+            </span>
           </div>
-        )}
-      </div>
+
+          <div className="space-y-2.5">
+            {current.choices.map((choice, idx) => {
+              const letter = String.fromCharCode(65 + idx);
+              const isCorrectChoice = feedback && idx === feedback.correctIndex;
+              const isWrongChosen = feedback && idx === feedback.chosenIndex && !feedback.correct;
+              return (
+                <Button
+                  variant="outline"
+                  key={idx}
+                  type="button"
+                  disabled={Boolean(feedback) || submitting}
+                  onClick={() => handleChoose(idx)}
+                  className={cn(
+                    "h-auto min-h-14 w-full justify-start gap-3 whitespace-normal px-4 py-3 text-left text-sm transition-colors",
+                    !feedback && "border-border bg-background hover:bg-accent",
+                    isCorrectChoice && "border-primary bg-primary/10 font-medium text-foreground",
+                    isWrongChosen && "border-destructive bg-destructive/10 text-foreground",
+                    feedback && !isCorrectChoice && !isWrongChosen && "border-border/60 opacity-60",
+                  )}
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-xs font-semibold">
+                    {letter}
+                  </span>
+                  <span className="min-w-0 flex-1">{choice}</span>
+                </Button>
+              );
+            })}
+          </div>
+
+          {feedback && (
+            <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  {feedback.correct ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 text-primary" />
+                      <span>Correct{feedback.points > 0 ? ` · +${feedback.points} pts` : ""}</span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-4 w-4 text-destructive" />
+                      <span>Not quite</span>
+                    </>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleReport}
+                  disabled={reportedIds.has(current.id)}
+                  className="h-7 px-2 text-xs text-muted-foreground"
+                >
+                  <Flag className="h-3 w-3" />
+                  {reportedIds.has(current.id) ? "Reported" : "Report question"}
+                </Button>
+              </div>
+              {feedback.review && (
+                <p className="text-xs text-muted-foreground">
+                  Review question · points are awarded only on the first attempt.
+                </p>
+              )}
+              {feedback.flaggedTooFast && (
+                <p className="text-xs text-muted-foreground">
+                  Answered faster than reading speed, so no points were awarded for this question.
+                </p>
+              )}
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {feedback.explanation}
+              </p>
+              <div className="pt-1">
+                <Button onClick={handleNext} disabled={submitting}>
+                  {index + 1 < questions.length ? "Next question" : "See round results"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

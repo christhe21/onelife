@@ -68,6 +68,34 @@ export type Database = {
           },
         ]
       }
+      iq_generation_jobs: {
+        Row: {
+          created_at: string
+          id: string
+          level: number
+          section: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          level: number
+          section: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          level?: number
+          section?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       iq_players: {
         Row: {
           country: string
@@ -110,6 +138,7 @@ export type Database = {
           section: string
           total_answered: number
           total_correct: number
+          total_time_ms: number
           updated_at: string
           user_id: string
         }
@@ -124,6 +153,7 @@ export type Database = {
           section: string
           total_answered?: number
           total_correct?: number
+          total_time_ms?: number
           updated_at?: string
           user_id: string
         }
@@ -137,6 +167,7 @@ export type Database = {
           section?: string
           total_answered?: number
           total_correct?: number
+          total_time_ms?: number
           updated_at?: string
           user_id?: string
         }
@@ -178,6 +209,7 @@ export type Database = {
       iq_questions: {
         Row: {
           active: boolean
+          bank_variant: number | null
           choices: NonNullable<Json>
           correct_index: number
           created_at: string
@@ -193,6 +225,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          bank_variant?: number | null
           choices: NonNullable<Json>
           correct_index: number
           created_at?: string
@@ -207,6 +240,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          bank_variant?: number | null
           choices?: NonNullable<Json>
           correct_index?: number
           created_at?: string
@@ -218,6 +252,49 @@ export type Database = {
           report_count?: number
           section?: string
           source?: string
+        }
+        Relationships: []
+      }
+      iq_rounds: {
+        Row: {
+          answer_ids: string[]
+          choice_offsets: NonNullable<Json>
+          created_at: string
+          finished_at: string | null
+          id: string
+          level: number
+          question_ids: string[]
+          section: string
+          seen_at: string | null
+          summary: Json | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer_ids?: string[]
+          choice_offsets?: NonNullable<Json>
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          level: number
+          question_ids: string[]
+          section: string
+          seen_at?: string | null
+          summary?: Json | null
+          user_id: string
+        }
+        Update: {
+          answer_ids?: string[]
+          choice_offsets?: NonNullable<Json>
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          level?: number
+          question_ids?: string[]
+          section?: string
+          seen_at?: string | null
+          summary?: Json | null
+          user_id?: string
         }
         Relationships: []
       }
@@ -356,7 +433,46 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      iq_checked_bank_question: {
+        Args: { l: number; s: string; v: number }
+        Returns: Json
+      }
+      iq_claim_generation: {
+        Args: { p_level: number; p_section: string; p_user: string }
+        Returns: boolean
+      }
+      iq_finish_round: {
+        Args: { p_round: string; p_user: string }
+        Returns: Json
+      }
+      iq_leaderboard: {
+        Args: { p_period?: string; p_section?: string }
+        Returns: {
+          country: string
+          display_name: string
+          is_me: boolean
+          points: number
+          rank_position: number
+        }[]
+      }
+      iq_mark_seen: {
+        Args: { p_question: string; p_round: string; p_user: string }
+        Returns: string
+      }
+      iq_report: {
+        Args: { p_question: string; p_reason: string; p_user: string }
+        Returns: boolean
+      }
+      iq_submit_answer: {
+        Args: {
+          p_active_ms: number
+          p_choice: number
+          p_question: string
+          p_round: string
+          p_user: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

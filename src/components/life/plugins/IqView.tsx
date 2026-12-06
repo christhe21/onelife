@@ -29,6 +29,7 @@ import { IqStats } from "./IqStats";
 type SubTab = "practice" | "leaderboard" | "stats";
 
 interface ActiveRound {
+  roundId: string;
   section: IqSectionId;
   level: number;
   questions: ClientQuestion[];
@@ -42,6 +43,7 @@ export function IqView() {
 
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [data, setData] = useState<IqDashboardData | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState<SubTab>("practice");
   const [startingSection, setStartingSection] = useState<IqSectionId | null>(null);
@@ -56,6 +58,7 @@ export function IqView() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const res = await loadDashboard();
       setData(res);
@@ -67,6 +70,7 @@ export function IqView() {
         setEditingProfile(true);
       }
     } catch (err) {
+      setLoadError(true);
       toast.error(err instanceof Error ? err.message : "Could not load Think progress");
     } finally {
       setLoading(false);
@@ -125,7 +129,7 @@ export function IqView() {
 
   if (signedIn === false) {
     return (
-      <div className="mx-auto max-w-lg rounded-xl border border-border bg-card p-6 text-center space-y-3">
+      <div className="mx-auto max-w-lg rounded-lg border border-border bg-card p-6 text-center space-y-3">
         <Brain className="mx-auto h-8 w-8 text-primary" />
         <h1 className="font-display text-xl font-semibold">Sign in to play Think</h1>
         <p className="text-sm text-muted-foreground">
@@ -139,6 +143,8 @@ export function IqView() {
   if (activeRound) {
     return (
       <IqRound
+        key={activeRound.roundId}
+        roundId={activeRound.roundId}
         section={activeRound.section}
         level={activeRound.level}
         questions={activeRound.questions}
@@ -162,13 +168,11 @@ export function IqView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Think</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Slow, unlimited thinking practice across subjects. Every round builds your Thinker rank.
-          </p>
+          <h1 className="font-display text-2xl font-semibold">Think</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Thinking practice · No time limit</p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-2.5">
+        <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5">
           <RankIcon rank={rankProgress.rank} className="h-9 w-9" />
           <div>
             <div className="text-xs text-muted-foreground">Thinker rank</div>
@@ -194,7 +198,7 @@ export function IqView() {
       </div>
 
       {editingProfile && (
-        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="rounded-lg border border-border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-sm font-semibold">Your Thinker profile</h2>
             {data?.player && (
@@ -205,7 +209,10 @@ export function IqView() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground" htmlFor="iq-display-name">
+              <label
+                className="text-xs font-medium text-muted-foreground"
+                htmlFor="iq-display-name"
+              >
                 Display name
               </label>
               <Input
@@ -246,6 +253,9 @@ export function IqView() {
         </div>
       )}
 
+      <p className="text-xs text-muted-foreground">
+        Practice scores are not a clinical IQ measurement.
+      </p>
       <div className="flex flex-wrap gap-2 border-b border-border pb-3">
         <Button
           size="sm"
@@ -273,8 +283,13 @@ export function IqView() {
         </Button>
       </div>
 
-      {loading && !data ? (
-        <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+      {loadError ? (
+        <div role="alert">
+          <p>Think couldn’t load your progress.</p>
+          <Button onClick={refresh}>Try again</Button>
+        </div>
+      ) : loading && !data ? (
+        <div className="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
           Loading Think…
         </div>
       ) : subTab === "practice" ? (
@@ -292,7 +307,7 @@ export function IqView() {
             return (
               <div
                 key={sec.id}
-                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4"
+                className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-card p-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -317,7 +332,7 @@ export function IqView() {
                   <Button
                     className="w-full"
                     size="sm"
-                    disabled={startingSection !== null}
+                    disabled={startingSection !== null || !data?.player || editingProfile}
                     onClick={() => handleStartRound(sec.id)}
                   >
                     <Play className="h-3.5 w-3.5" />
@@ -331,7 +346,7 @@ export function IqView() {
       ) : subTab === "leaderboard" ? (
         <IqLeaderboard />
       ) : (
-        <IqStats sections={data?.sections ?? []} />
+        <IqStats sections={data?.sections ?? []} history={data?.history ?? []} />
       )}
     </div>
   );

@@ -1,10 +1,4 @@
-export type IqSectionId =
-  | "general"
-  | "math"
-  | "biology"
-  | "chemistry"
-  | "physics"
-  | "economics";
+export type IqSectionId = "general" | "math" | "biology" | "chemistry" | "physics" | "economics";
 
 export interface IqSectionMeta {
   id: IqSectionId;
@@ -75,11 +69,11 @@ export const AUTO_HIDE_REPORT_COUNT = 3;
 
 /**
  * Target difficulty rating for a given level.
- * Rises very slowly (about +1.5 difficulty per level, starting at 1) with no upper cap.
+ * Rises by just one difficulty step per ten levels, starting at 1, with no upper cap.
  */
 export function targetDifficultyForLevel(level: number): number {
   const safeLevel = Math.max(1, Math.floor(level));
-  return Math.max(1, Math.round(1 + (safeLevel - 1) * 1.5));
+  return Math.max(1, 1 + Math.floor((safeLevel - 1) / 10));
 }
 
 /**
@@ -128,7 +122,7 @@ export function evaluateRoundOutcome(params: {
 } {
   const size = params.roundSize ?? ROUND_SIZE;
   const level = Math.max(1, Math.floor(params.currentLevel));
-  const passedRound = params.correctInRound >= Math.min(ROUND_PASS_SCORE, size);
+  const passedRound = size === ROUND_SIZE && params.correctInRound >= ROUND_PASS_SCORE;
   if (!passedRound) {
     return {
       passedRound: false,
@@ -177,17 +171,15 @@ export interface ClientQuestion {
 }
 
 /** Strips answer key and explanation so the client never receives them before submitting. */
-export function toClientQuestion(row: RawQuestionRow): ClientQuestion {
-  const choices = Array.isArray(row.choices)
-    ? row.choices.slice(0, 4).map((c) => String(c))
-    : [];
+export function toClientQuestion(row: RawQuestionRow, choiceOffset = 0): ClientQuestion {
+  const choices = Array.isArray(row.choices) ? row.choices.slice(0, 4).map((c) => String(c)) : [];
   return {
     id: row.id,
     section: isIqSection(row.section) ? row.section : "general",
     level: row.level,
     difficulty: row.difficulty,
     prompt: row.prompt,
-    choices,
+    choices: choices.map((_, i) => choices[(i + choiceOffset) % 4] ?? ""),
     source: row.source === "ai" ? "ai" : "bank",
   };
 }
@@ -197,41 +189,15 @@ export function countryFlag(code: string): string {
   const clean = (code || "").trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(clean)) return "🌍";
   const base = 0x1f1e6;
-  return String.fromCodePoint(
-    base + (clean.charCodeAt(0) - 65),
-    base + (clean.charCodeAt(1) - 65),
-  );
+  return String.fromCodePoint(base + (clean.charCodeAt(0) - 65), base + (clean.charCodeAt(1) - 65));
 }
 
+const COUNTRY_CODES =
+  "AF AL DZ AS AD AO AI AQ AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BQ BA BW BV BR IO BN BG BF BI CV KH CM CA KY CF TD CL CN CX CC CO KM CG CD CK CR CI HR CU CW CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FK FO FJ FI FR GF PF TF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HM VA HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KP KR KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK MP NO OM PK PW PS PA PG PY PE PH PN PL PT PR QA RE RO RU RW BL SH KN LC MF PM VC WS SM ST SA SN RS SC SL SG SX SK SI SB SO ZA GS SS ES LK SD SR SJ SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UM UY UZ VU VE VN VG VI WF EH YE ZM ZW";
+const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 export const COUNTRY_OPTIONS: { code: string; name: string }[] = [
   { code: "", name: "Prefer not to say" },
-  { code: "NG", name: "Nigeria" },
-  { code: "KE", name: "Kenya" },
-  { code: "GH", name: "Ghana" },
-  { code: "ZA", name: "South Africa" },
-  { code: "ET", name: "Ethiopia" },
-  { code: "TZ", name: "Tanzania" },
-  { code: "UG", name: "Uganda" },
-  { code: "RW", name: "Rwanda" },
-  { code: "EG", name: "Egypt" },
-  { code: "MA", name: "Morocco" },
-  { code: "SN", name: "Senegal" },
-  { code: "CM", name: "Cameroon" },
-  { code: "CI", name: "Côte d'Ivoire" },
-  { code: "ZW", name: "Zimbabwe" },
-  { code: "ZM", name: "Zambia" },
-  { code: "IN", name: "India" },
-  { code: "PK", name: "Pakistan" },
-  { code: "BD", name: "Bangladesh" },
-  { code: "PH", name: "Philippines" },
-  { code: "ID", name: "Indonesia" },
-  { code: "BR", name: "Brazil" },
-  { code: "MX", name: "Mexico" },
-  { code: "US", name: "United States" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "CA", name: "Canada" },
-  { code: "DE", name: "Germany" },
-  { code: "FR", name: "France" },
-  { code: "JP", name: "Japan" },
-  { code: "AU", name: "Australia" },
+  ...COUNTRY_CODES.split(" ")
+    .map((code) => ({ code, name: countryNames.of(code) ?? code }))
+    .sort((a, b) => a.name.localeCompare(b.name)),
 ];
