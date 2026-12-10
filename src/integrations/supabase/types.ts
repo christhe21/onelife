@@ -210,6 +210,8 @@ export type Database = {
         Row: {
           active: boolean
           bank_variant: number | null
+          chain_id: string | null
+          chain_step: number | null
           choices: NonNullable<Json>
           correct_index: number
           created_at: string
@@ -218,14 +220,18 @@ export type Database = {
           id: string
           level: number
           prompt: string
+          reference: string | null
           report_count: number
           section: string
           source: string
+          topic: string | null
         }
         ComputedFields: never
         Insert: {
           active?: boolean
           bank_variant?: number | null
+          chain_id?: string | null
+          chain_step?: number | null
           choices: NonNullable<Json>
           correct_index: number
           created_at?: string
@@ -234,13 +240,17 @@ export type Database = {
           id?: string
           level?: number
           prompt: string
+          reference?: string | null
           report_count?: number
           section: string
           source?: string
+          topic?: string | null
         }
         Update: {
           active?: boolean
           bank_variant?: number | null
+          chain_id?: string | null
+          chain_step?: number | null
           choices?: NonNullable<Json>
           correct_index?: number
           created_at?: string
@@ -249,9 +259,11 @@ export type Database = {
           id?: string
           level?: number
           prompt?: string
+          reference?: string | null
           report_count?: number
           section?: string
           source?: string
+          topic?: string | null
         }
         Relationships: []
       }

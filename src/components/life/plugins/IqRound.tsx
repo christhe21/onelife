@@ -341,6 +341,11 @@ export function IqRound({
         </div>
       ) : (
         <div className="space-y-5 py-5 sm:py-6">
+          {current.chainStep && current.chainLength ? (
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Connected question · Step {current.chainStep} of {current.chainLength}
+            </p>
+          ) : null}
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-display text-lg font-medium leading-snug sm:text-xl">
               {current.prompt}
@@ -349,6 +354,9 @@ export function IqRound({
               {current.source === "ai" ? "AI-verified" : "Bank"}
             </span>
           </div>
+          {current.reference ? (
+            <p className="-mt-3 text-xs text-muted-foreground">Based on {current.reference}</p>
+          ) : null}
 
           <div className="space-y-2.5">
             {current.choices.map((choice, idx) => {

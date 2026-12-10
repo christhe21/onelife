@@ -50,6 +50,13 @@
       "when": 1796560114381,
       "tag": "0006_make_checked_bank_variants_distinct",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796876227811,
+      "tag": "0007_think_english_chains_and_levels_to_50",
+      "breakpoints": true
     }
   ]
 }

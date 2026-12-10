@@ -1,9 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { IQ_SECTIONS, ROUND_SIZE, toClientQuestion, type IqSectionId } from "./iq-levels";
+import {
+  IQ_SECTIONS,
+  ROUND_SIZE,
+  pickRoundQuestions,
+  toClientQuestion,
+  type IqSectionId,
+} from "./iq-levels";
+import { CHECKED_BANK_TOP_LEVEL, checkedExtraQuestions } from "./iq-bank-extra";
 
-const sectionSchema = z.enum(["general", "math", "biology", "chemistry", "physics", "economics"]);
+const sectionSchema = z.enum(["general", "math", "biology", "chemistry", "physics", "economics", "english"]);
 const answerSchema = z.object({
   attemptId: z.string(),
   correct: z.boolean(),
@@ -171,9 +178,31 @@ export const startIqRound = createServerFn({ method: "POST" })
     if (recentErr) throw new Error("Could not start a round.");
     if ((recent?.length ?? 0) >= 5)
       throw new Error("Please wait a minute before starting another round.");
+    // Checked English questions and intuition chains are created deterministically per level on first use.
+    if (level <= CHECKED_BANK_TOP_LEVEL) {
+      const { count, error: extraErr } = await supabaseAdmin
+        .from("iq_questions")
+        .select("id", { count: "exact", head: true })
+        .eq("section", data.section)
+        .eq("level", level)
+        .not("chain_id", "is", null);
+      if (extraErr) throw new Error("Could not load questions.");
+      if ((count ?? 0) === 0) {
+        const { error: seedErr } = await supabaseAdmin
+          .from("iq_questions")
+          .upsert(checkedExtraQuestions(data.section, level), {
+            onConflict: "section,level,bank_variant",
+            ignoreDuplicates: true,
+          });
+        if (seedErr) {
+          console.error("Think checked bank seed failed", seedErr);
+          throw new Error("Could not prepare questions.");
+        }
+      }
+    }
     const { data: pool, error: poolErr } = await supabaseAdmin
       .from("iq_questions")
-      .select("id,section,level,difficulty,prompt,choices,source")
+      .select("id,section,level,difficulty,prompt,choices,source,reference,chain_id,chain_step")
       .eq("section", data.section)
       .eq("level", level)
       .eq("active", true)
@@ -203,7 +232,7 @@ export const startIqRound = createServerFn({ method: "POST" })
           const { data: inserted, error } = await supabaseAdmin
             .from("iq_questions")
             .insert(generated.map((q) => ({ ...q, section: data.section, level, source: "ai" })))
-            .select("id,section,level,difficulty,prompt,choices,source");
+            .select("id,section,level,difficulty,prompt,choices,source,reference,chain_id,chain_step");
           if (error) throw error;
           questions = [...questions, ...(inserted ?? [])];
           await supabaseAdmin
@@ -238,11 +267,11 @@ export const startIqRound = createServerFn({ method: "POST" })
     if (seenErr) throw new Error("Could not read question history.");
     const seenIds = new Set((seen ?? []).map((x) => x.question_id));
     // Shuffle within new/review groups, preferring questions never answered before.
-    const shuffled = questions
-      .map((q) => ({ q, tie: Math.random() }))
-      .sort((a, b) => Number(seenIds.has(a.q.id)) - Number(seenIds.has(b.q.id)) || a.tie - b.tie)
-      .slice(0, ROUND_SIZE)
-      .map((x) => x.q);
+    const shuffled = pickRoundQuestions<(typeof questions)[number]>(questions, seenIds);
+    if (shuffled.length < ROUND_SIZE) throw new Error("Could not build a full round.");
+    const chainLengths = new Map<string, number>();
+    for (const q of shuffled)
+      if (q.chain_id) chainLengths.set(q.chain_id, (chainLengths.get(q.chain_id) ?? 0) + 1);
     const offsets: Record<string, number> = Object.fromEntries(
       shuffled.map((q) => [q.id, Math.floor(Math.random() * 4)]),
     );
@@ -262,7 +291,9 @@ export const startIqRound = createServerFn({ method: "POST" })
       roundId: r.id,
       section: data.section,
       level,
-      questions: shuffled.map((q) => toClientQuestion(q, offsets[q.id] ?? 0)),
+      questions: shuffled.map((q) =>
+        toClientQuestion(q, offsets[q.id] ?? 0, q.chain_id ? (chainLengths.get(q.chain_id) ?? 0) : 0),
+      ),
     };
   });
 

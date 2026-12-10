@@ -1,4 +1,4 @@
-export type IqSectionId = "general" | "math" | "biology" | "chemistry" | "physics" | "economics";
+export type IqSectionId = "general" | "math" | "biology" | "chemistry" | "physics" | "economics" | "english";
 
 export interface IqSectionMeta {
   id: IqSectionId;
@@ -43,6 +43,12 @@ export const IQ_SECTIONS: IqSectionMeta[] = [
     name: "Economics",
     shortName: "Economics",
     description: "Supply, demand, prices, trade, savings, and markets.",
+  },
+  {
+    id: "english",
+    name: "English",
+    shortName: "English",
+    description: "Vocabulary, grammar, reading, analogies, and word building.",
   },
 ];
 
@@ -158,6 +164,10 @@ export interface RawQuestionRow {
   correct_index?: number;
   explanation?: string;
   source: string;
+  reference?: string | null;
+  topic?: string | null;
+  chain_id?: string | null;
+  chain_step?: number | null;
 }
 
 export interface ClientQuestion {
@@ -168,12 +178,26 @@ export interface ClientQuestion {
   prompt: string;
   choices: string[];
   source: "bank" | "ai";
+  reference?: string;
+  chainStep?: number;
+  chainLength?: number;
 }
 
 /** Strips answer key and explanation so the client never receives them before submitting. */
-export function toClientQuestion(row: RawQuestionRow, choiceOffset = 0): ClientQuestion {
+export function toClientQuestion(
+  row: RawQuestionRow,
+  choiceOffset = 0,
+  chainLength = 0,
+): ClientQuestion {
   const choices = Array.isArray(row.choices) ? row.choices.slice(0, 4).map((c) => String(c)) : [];
+  const extra: Partial<ClientQuestion> = {};
+  if (row.reference) extra.reference = row.reference;
+  if (row.chain_id && row.chain_step && chainLength > 1) {
+    extra.chainStep = row.chain_step;
+    extra.chainLength = chainLength;
+  }
   return {
+    ...extra,
     id: row.id,
     section: isIqSection(row.section) ? row.section : "general",
     level: row.level,
@@ -201,3 +225,58 @@ export const COUNTRY_OPTIONS: { code: string; name: string }[] = [
     .map((code) => ({ code, name: countryNames.of(code) ?? code }))
     .sort((a, b) => a.name.localeCompare(b.name)),
 ];
+
+interface UnitQuestion {
+  id: string;
+  chain_id?: string | null;
+  chain_step?: number | null;
+}
+
+/**
+ * Picks ROUND_SIZE questions, keeping each connected chain together and in step order.
+ * Unseen units come first; `random` decides order inside the seen/unseen groups.
+ */
+export function pickRoundQuestions<T extends UnitQuestion>(
+  pool: T[],
+  seenIds: Set<string>,
+  random: () => number = Math.random,
+  size = ROUND_SIZE,
+): T[] {
+  const units: T[][] = [];
+  const chains = new Map<string, T[]>();
+  for (const q of pool) {
+    if (q.chain_id) {
+      const list = chains.get(q.chain_id) ?? [];
+      list.push(q);
+      chains.set(q.chain_id, list);
+    } else units.push([q]);
+  }
+  for (const list of chains.values()) {
+    units.push([...list].sort((a, b) => (a.chain_step ?? 0) - (b.chain_step ?? 0)));
+  }
+  const ordered = units
+    .map((u) => ({ u, seen: u.every((q) => seenIds.has(q.id)), tie: random() }))
+    .sort((a, b) => Number(a.seen) - Number(b.seen) || a.tie - b.tie);
+  const out: T[] = [];
+  for (const { u } of ordered) {
+    if (out.length + u.length <= size) out.push(...u);
+    if (out.length === size) break;
+  }
+  // Fill any gap with single questions by dropping the last chain if needed.
+  if (out.length < size) {
+    const singles = ordered.filter(({ u }) => u.length === 1).map(({ u }) => u[0]!);
+    for (const q of singles) {
+      if (out.length >= size) break;
+      if (!out.includes(q)) out.push(q);
+    }
+    while (out.length < size) {
+      const lastChain = [...out].reverse().find((q) => q.chain_id)?.chain_id;
+      const spare = singles.filter((q) => !out.includes(q));
+      if (!lastChain || spare.length === 0) break;
+      const kept = out.filter((q) => q.chain_id !== lastChain);
+      out.length = 0;
+      out.push(...kept, ...spare.slice(0, size - kept.length));
+    }
+  }
+  return out;
+}
