@@ -47,7 +47,7 @@ export const PLUGIN_CATALOG: PluginMeta[] = [
     name: "Think (IQ Test)",
     tagline: "Unlimited thinking practice & worldwide leaderboard",
     description:
-      "Train across General IQ, Math, Biology, Chemistry, Physics and Economics with slowly rising unlimited levels, timing stats, Thinker ranks and a worldwide leaderboard.",
+      "Train across General IQ, Math, Biology, Chemistry, Physics, Economics and English, including connected questions that build intuition, with slowly rising unlimited levels, timing stats, Thinker ranks and a worldwide leaderboard.",
     available: true,
   },
 ];

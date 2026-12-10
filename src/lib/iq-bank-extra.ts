@@ -175,14 +175,14 @@ function chainsFor(section: IqSectionId, l: number): CheckedQuestionRow[] {
         a += 1;
         rest += 1;
       }
-      const psg = `Read: “${nm} picked ${a} mangoes. She gave ${g} to her neighbour, then sold half of the rest at the market.”`;
+      const psg = `Read: “${nm} picked ${a} mangoes. ${nm} gave ${g} to a neighbour, then sold half of the rest at the market.”`;
       const root = ROOTS[l % 10] ?? ROOTS[0]!;
       const [rt, neg, noun, adv] = root;
       return [
         ...chainRows(section, l, 0, "Reading comprehension practice (original passage)", "reading", [
           [`${psg} How many mangoes did ${nm} have after giving some away?`, numChoices(rest), `${a} − ${g} = ${rest}.`],
-          [`${psg} How many mangoes did she sell?`, numChoices(rest / 2), `Half of ${rest} is ${rest / 2}.`],
-          [`${psg} In this passage, what does “the rest” mean?`, txtChoices("The mangoes that were left", ["All the mangoes she picked", "The neighbour's mangoes", "A time to relax"]), "The idea: context shows “the rest” means what remained — the same word can mean different things in different sentences."],
+          [`${psg} How many mangoes did ${nm} sell?`, numChoices(rest / 2), `Half of ${rest} is ${rest / 2}.`],
+          [`${psg} In this passage, what does “the rest” mean?`, txtChoices("The mangoes that were left", ["All the mangoes that were picked", "The neighbour's mangoes", "A time to relax"]), "The idea: context shows “the rest” means what remained — the same word can mean different things in different sentences."],
         ]),
         ...chainRows(section, l, 1, "OpenStax Writing Guide with Handbook (word formation)", "word building", [
           [`Which word means the opposite of “${rt}”?`, txtChoices(neg, [ROOTS[(l + 1) % 10]?.[1] ?? "", `${rt}ful`, `${rt}er`]), `Adding a prefix makes “${neg}”.`],
